@@ -82,4 +82,4 @@ Consequences for Stage 4:
 - Shortcuts live in one table (`actions.js`); changes are stored as differences from it.
 - Each profile is a separate process with its own data folder (`profiles.js`). It costs more memory than sharing one process, but no code path can mix two profiles' data.
 - Updates come from this repository's GitHub releases over HTTPS and must match the published SHA-512 checksum. The checksum comes from the same place as the file, so the safety of updates rests on the GitHub account: keep two-factor authentication on. Code signing would add an independent check.
-- To release: raise `version` in `package.json`, commit, and push a tag such as `v0.4.1`. GitHub builds it on Windows, runs every test, installs and uninstalls it, and only then publishes.
+- To release: raise `version` in `package.json`, commit to `main`, then on GitHub choose Actions > Windows > Run workflow. GitHub builds it on Windows, runs every test, installs and uninstalls it, and only then publishes.
