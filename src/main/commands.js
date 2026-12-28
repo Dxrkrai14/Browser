@@ -26,6 +26,8 @@ const box = (a) => ({ x: num(a.x), y: num(a.y), width: a.width === undefined ? u
 const icons = (c, rows) => rows.map((r) => ({ ...r, favicon: r.url ? c.profile.favicons.get(r.url) : '' }));
 const openable = (u) => { str(u); if (!/^(https?|file|ftp|chrome-extension):/i.test(u) && !PAGES.has(new URL(u).host)) throw new Error('That address can’t be opened from here'); return u; };
 
+/** The computer's region if dates can be written for it, or nothing. */
+const region = (tag) => { try { return Intl.DateTimeFormat.supportedLocalesOf(tag)[0] || ''; } catch { return ''; } };
 const own = (c, fn) => { if (c.profile.private) throw new Error('Not available in a private window'); return fn(c.profile.widgets); };
 
 const COMMANDS = {
@@ -147,7 +149,7 @@ const COMMANDS = {
   'newtab.load': ['newtab', (c) => {
     const s = c.profile.settings; const first = (list) => icons(c, list.filter((b) => b.url));
     return { bookmarks: first(c.profile.bookmarks.children(1)).slice(0, 12), top: icons(c, c.profile.history.top(8)), show: s.get('newtab.show'), background: c.profile.private ? '' : c.browser.background() || s.get('newtab.background').replace('image', ''), private: c.profile.private,
-      widgets: c.profile.private ? [] : s.get('newtab.widgets'), hours: s.get('clock.hours'), region: app.getSystemLocale(), unit: s.get('weather.unit'), place: !!s.get('weather.place') };
+      widgets: c.profile.private ? [] : s.get('newtab.widgets'), hours: s.get('clock.hours'), region: region(app.getSystemLocale()), unit: s.get('weather.unit'), place: !!s.get('weather.place') };
   }],
   'newtab.customise': ['newtab', (c) => c.browser.openInternal(c.window, 'settings', '#newtab')],
   // Widgets are never offered in private windows.
