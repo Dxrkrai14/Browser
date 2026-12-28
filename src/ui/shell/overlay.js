@@ -43,6 +43,17 @@ const PANELS = {
       everywhere ? flip('Block ads and trackers', 'Turn off if this site doesn’t work', on, 'blocking') : null, third ? flip('Allow third-party cookies', 'Some sign-in and payment steps need them', cookies, 'cookies') : null, flip('Allow pop-ups', 'On this site only', popupsAllowed, 'popups'),
       h('div', { class: 'actions' }, button('Blocking details', () => run('action', 'protection')))];
   },
+  logins({ rows, fresh, locked, host }) {
+    panel.className = 'tabs'; const pick = (fn) => ({ onpointerdown: (e) => { if (e.button === 0) { e.preventDefault(); fn(); } }, onkeydown: (e) => { if (e.key === 'Enter') fn(); }, tabindex: '0' }); // pointerdown: the page's field loses focus on a full click
+    return [...rows.map((r) => h('div', { class: 'row login', role: 'button', ...pick(() => run('login.pick', r.id)) }, h('span', { class: 'favicon' }, icon('key-round', 15)), h('span', { class: 'title' }, r.username || 'No user name'), h('span', { class: 'detail' }, r.exact ? '' : `Saved for ${r.host}`))),
+      fresh ? h('div', { class: 'row', role: 'button', ...pick(() => run('login.suggest')) }, h('span', { class: 'favicon' }, icon('refresh-cw', 15)), h('span', { class: 'title' }, 'Use a strong password')) : null, locked ? h('div', { class: 'row', role: 'button', ...pick(() => run('login.manage')) }, h('span', { class: 'favicon' }, icon('lock', 15)), h('span', { class: 'title' }, 'Unlock your passwords')) : null,
+      !rows.length && !fresh && !locked ? h('p', { class: 'muted' }, `No login saved for ${host}.`) : null, h('div', { class: 'row muted small', role: 'button', ...pick(() => run('login.manage')) }, 'Manage passwords')];
+  },
+  'save-login'({ promptId, host, username, users, update, length }) {
+    const user = h('input', { class: 'field', value: username || users[0] || '', autocomplete: 'off' }); if (users.length) user.setAttribute('list', 'users'); const answer = (a) => run('prompt.answer', promptId, a);
+    return h('form', { onsubmit: (e) => { e.preventDefault(); answer({ username: user.value }); } }, h('h2', {}, update ? 'Update password?' : 'Save password?'), h('p', { class: 'muted' }, host), h('label', { class: 'stack' }, 'User name', user), users.length ? h('datalist', { id: 'users' }, users.map((u) => h('option', { value: u }))) : null, h('label', { class: 'stack' }, 'Password', h('input', { class: 'field', value: '•'.repeat(Math.min(24, length)), disabled: true })),
+      h('div', { class: 'actions' }, update ? null : h('button', { class: 'button left', type: 'button', onclick: () => answer({ never: true }) }, 'Never here'), button('Not now', () => answer(null)), button(update ? 'Update' : 'Save', null, 'primary', 'submit')));
+  },
   group({ group: g, colors, count }) {
     const name = h('input', { class: 'field', value: g.name, placeholder: 'Name this group', 'aria-label': 'Group name', maxlength: '60', oninput: () => run('group.edit', g.id, { name: name.value }), onkeydown: (e) => { if (e.key === 'Enter') close(); } }); setTimeout(() => name.select(), 30); const act = (what) => () => run('group.act', g.id, what);
     const dots = colors.map((c) => h('button', { type: 'button', class: `dot c-${c}`, title: c[0].toUpperCase() + c.slice(1), 'aria-label': `${c} colour`, 'aria-pressed': String(c === g.color), onclick: (e) => { run('group.edit', g.id, { color: c }); dots.forEach((d) => d.setAttribute('aria-pressed', String(d === e.currentTarget))); } }));
@@ -73,4 +84,4 @@ on('show', show); on('hide', () => { kind = null; panel.hidden = true; panel.rep
 on('select', (i) => [...panel.children].forEach((r, n) => r.setAttribute('aria-selected', String(n === i))));
 on('find-result', ({ at, of }) => { const o = $('output'); if (o) o.textContent = of ? `${at} of ${of}` : 'No match'; });
 on('downloads', async () => { if (kind === 'downloads') { const list = (await run('downloads.list')).slice(0, 6); if (kind === 'downloads') { panel.replaceChildren(...PANELS.downloads(list)); } } });
-addEventListener('keydown', (e) => { if (e.key === 'Escape' && !['permission', 'login'].includes(kind)) close(); });
+addEventListener('keydown', (e) => { if (e.key === 'Escape' && !['permission', 'login', 'save-login'].includes(kind)) close(); });

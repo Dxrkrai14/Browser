@@ -47,3 +47,31 @@ if (['http:', 'https:', 'file:', 'browser:'].includes(location.protocol)) {
   addEventListener('mouseup', (e) => { if (!g || !e.isTrusted || e.button !== 2) return; const { path } = g; g = null; if (path) { swallow = true; e.preventDefault(); e.stopPropagation(); if (path.length <= 4) ipcRenderer.send('gesture', path); } }, true);
   addEventListener('contextmenu', (e) => { if (swallow) { swallow = false; e.preventDefault(); e.stopPropagation(); } }, true);
 }
+
+// 4. Logins. Notices login fields and what was typed in them when a form is sent, and fills in a login the person
+//    picked. Filling happens only when the main process says so; the page can't ask for it.
+if (location.protocol === 'http:' || location.protocol === 'https:') {
+  const seen = (el) => { const r = el.getBoundingClientRect(); return r.width > 1 && r.height > 1 && getComputedStyle(el).visibility !== 'hidden'; };
+  const isPass = (el) => el instanceof HTMLInputElement && (el.type === 'password' || /(current|new)-password/.test(el.autocomplete)); const TEXT = new Set(['text', 'email', 'tel', '']); const NAMED = /user|email|e-mail|login|account|identifier|member/i;
+  const isUser = (el) => el instanceof HTMLInputElement && TEXT.has(el.type) && !/search|otp|one-time|code|captcha/i.test(`${el.name} ${el.id} ${el.autocomplete}`); const saysUser = (el) => isUser(el) && (/username|email/.test(el.autocomplete) || NAMED.test(`${el.name} ${el.id} ${el.placeholder}`) || el.type === 'email');
+  const fieldsNear = (el) => { const root = el.form || document; return [...root.querySelectorAll('input')].filter(seen); };
+  /** The login form around a field: its password fields and the most likely user name. */
+  const formOf = (el) => { const all = fieldsNear(el); const passwords = all.filter(isPass); const at = passwords.length ? all.indexOf(passwords[0]) : all.length; const users = all.slice(0, at).filter(isUser); return { passwords, user: users.findLast(saysUser) || (passwords.length ? users.at(-1) : null) || null }; };
+  const role = (el) => { if (isPass(el)) return 'password'; if (!isUser(el)) return ''; const f = formOf(el); return f.user === el && (f.passwords.length || /username/.test(el.autocomplete)) ? 'username' : ''; };
+  let last = null;
+  addEventListener('focusin', (e) => { const el = e.target; if (!e.isTrusted || !(el instanceof HTMLInputElement)) return; const kind = role(el); if (!kind) return; last = el; const r = el.getBoundingClientRect(); const { passwords } = formOf(el); ipcRenderer.send('login-focus', { kind, fresh: /new-password/.test(el.autocomplete) || (kind === 'password' && passwords.length > 1), rect: { x: r.x, y: r.y, width: r.width, height: r.height } }); }, true);
+  addEventListener('focusout', (e) => { if (e.isTrusted && e.target === last) ipcRenderer.send('login-blur'); }, true);
+  addEventListener('scroll', () => { if (last) ipcRenderer.send('login-blur'); }, { capture: true, passive: true });
+  const note = (el) => {
+    const f = el instanceof HTMLInputElement ? formOf(el) : formOf([...document.querySelectorAll('input')].filter((x) => seen(x) && (isPass(x) || saysUser(x)) && x.value).at(-1) || document.createElement('input')); const typed = f.passwords.map((p) => p.value).filter(Boolean);
+    const password = typed.length > 1 && typed.at(-1) === typed.at(-2) ? typed.at(-1) : typed.length > 1 ? typed[1] : typed[0] || ''; const username = f.user?.value || ''; if (password || username) ipcRenderer.send('login-sent', { username, password });
+  };
+  addEventListener('submit', (e) => { const i = e.target instanceof HTMLFormElement && [...e.target.querySelectorAll('input')].find((x) => isPass(x) || saysUser(x)); if (i) note(i); }, true);
+  addEventListener('keydown', (e) => { if (e.isTrusted) { if (e.key === 'Enter' && role(e.target)) note(e.target); else if (last && e.key !== 'Tab') ipcRenderer.send('login-blur'); } }, true); // many sites send forms with their own script
+  addEventListener('click', (e) => { if (!e.isTrusted || !(e.target instanceof Element)) return; const b = e.target.closest('button,input[type=submit],input[type=button],[role=button],a'); if (b && document.querySelector('input[type=password],input[autocomplete*=username],input[type=email]')) note(b.form ? [...b.form.querySelectorAll('input')].find((x) => isPass(x) || saysUser(x)) || b : b); }, true);
+  const put = (el, v) => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(el, v); for (const t of ['input', 'change']) el.dispatchEvent(new Event(t, { bubbles: true })); };
+  ipcRenderer.on('login-fill', (_e, d) => { const el = last?.isConnected ? last : [...document.querySelectorAll('input')].find((x) => role(x) && seen(x)); if (!el) return; const f = formOf(el); if (d.fresh) { const fresh = f.passwords.filter((p) => /new-password/.test(p.autocomplete)); for (const p of fresh.length ? fresh : f.passwords.slice(f.passwords.length > 2 ? 1 : 0)) put(p, d.password); return; } if (f.user && d.username) put(f.user, d.username); if (f.passwords[0]) put(f.passwords[0], d.password); });
+  const asking = () => [...document.querySelectorAll('input[type=password]')].some(seen);
+  ipcRenderer.on('login-check', () => ipcRenderer.send('login-state', { asking: asking() }));
+  const present = () => { if ([...document.querySelectorAll('input')].some((x) => role(x) && seen(x))) ipcRenderer.send('login-form'); }; addEventListener('DOMContentLoaded', () => { present(); setTimeout(present, 1500); }, { once: true });
+}

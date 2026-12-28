@@ -21,7 +21,7 @@ const ENGINES = [
   { id: 'ecosia', name: 'Ecosia', shortcut: '@e', url: 'https://www.ecosia.org/search?q=%s' },
 ];
 
-const TOOLBAR = ['back', 'forward', 'reload', 'home', 'address', 'new-tab', 'find', 'print', 'search-tabs', 'bookmarks', 'history', 'protection', 'full-screen', 'downloads'];
+const TOOLBAR = ['back', 'forward', 'reload', 'home', 'address', 'new-tab', 'find', 'print', 'search-tabs', 'passwords', 'bookmarks', 'history', 'protection', 'full-screen', 'downloads'];
 const KEYS = /^(?:(?:Ctrl|Alt|Shift)\+){0,3}(?:[A-Z0-9]|F(?:[1-9]|1\d|2[0-4])|Left|Right|Up|Down|Home|End|PageUp|PageDown|Insert|Delete|Tab|Space|Plus|[-=[\]\\;',./`#])$/;
 const GESTURE = /^[LRUD]{1,4}$/;
 const hex = (x) => typeof x === 'string' && /^#[0-9a-f]{6}$/i.test(x);
@@ -80,6 +80,9 @@ const SETTINGS = {
   'privacy.fingerprint': { default: false, valid: bool },
   'privacy.webrtc': { default: 'public', valid: oneOf('normal', 'public', 'proxy') },
   'privacy.clearOnExit': { default: [], valid: (x) => Array.isArray(x) && x.every(oneOf('history', 'cookies', 'cache', 'downloads')) },
+  'passwords.offer': { default: true, valid: bool },
+  'passwords.never': { default: [], valid: (x) => Array.isArray(x) && x.length <= 2000 && x.every((h) => typeof h === 'string' && h.length <= 300) },
+  'passwords.lockAfter': { default: 15, valid: whole(0, 1440) }, // minutes; only with a master password
   'permissions.block': { default: [], valid: (x) => Array.isArray(x) && x.length < 20 && x.every((n) => /^[a-z-]{1,40}$/.test(n)) },
   'security.https': { default: 'upgrade', valid: oneOf('off', 'upgrade', 'only') },
   'security.dns': { default: 'system', valid: oneOf('system', 'cloudflare', 'quad9', 'mullvad', 'custom') },

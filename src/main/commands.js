@@ -1,7 +1,7 @@
 'use strict';
 // Everything the browser's own pages may ask the main process to do. Each command lists the pages
 // allowed to call it; the caller is identified by the engine, not by anything the page says.
-const { ipcMain, dialog, shell, app } = require('electron');
+const { ipcMain, dialog, shell, app, clipboard } = require('electron');
 const fs = require('node:fs/promises');
 const { scheme, name } = require('../shared/brand');
 const { parseBookmarksHtml, toBookmarksHtml } = require('./store/bookmarks-html');
@@ -15,6 +15,8 @@ const { TOOLBAR } = require('../shared/defaults');
 const { OPTIONAL } = require('./menus');
 const { COLORS } = require('./tab-groups');
 const importer = require('./importer');
+const { generate, originOf: siteOrigin } = require('./passwords/vault');
+const { readLogins, writeLogins } = require('./passwords/csv');
 
 const str = (v, max = 8192) => { if (typeof v !== 'string' || v.length > max) throw new Error('Invalid text'); return v; };
 const int = (v) => { if (!Number.isSafeInteger(v)) throw new Error('Invalid number'); return v; };
@@ -25,7 +27,7 @@ const openable = (u) => { str(u); if (!/^(https?|file|ftp|chrome-extension):/i.t
 
 const COMMANDS = {
   // --- the window's shell
-  look: ['shell overlay hint newtab settings history bookmarks downloads protection', (c) => c.browser.look()],
+  look: ['shell overlay hint newtab settings history bookmarks downloads protection passwords', (c) => c.browser.look()],
   ready: ['shell', (c) => c.window.state()],
   'sidebar.width': ['shell', (c, w) => c.profile.settings.set('layout.sidebar', Math.max(160, Math.min(420, Math.round(num(w)))))],
   'profiles.menu': ['shell', (c, a) => c.browser.menus.popup(c.window, c.browser.profiles.menu(c.window)[0].submenu, box(a))],
@@ -71,6 +73,26 @@ const COMMANDS = {
   'site.permission': ['overlay', (c, permission, allow) => { const o = originOf(c.window.active?.url); if (o) c.profile.permissions.set(o, str(permission), allow === null ? null : !!allow); }],
   'site.clear': ['overlay', async (c) => { const t = c.window.active; const o = originOf(t?.url); if (!/^https?:/.test(o)) return; await c.profile.clearSite(o); t.reload(); c.window.hideOverlay(); }],
   'site.trust': ['overlay', (c) => { const t = c.window.active; if (!t?.certError) return; c.browser.trustedCerts.add(t.certError.key); const { url } = t; t.certError = null; c.window.hideOverlay(); t.load(url); }],
+  'panel.logins': ['shell', (c, a) => c.browser.loginsPanel(c.window, box(a))],
+  'login.pick': ['overlay', (c, id) => c.browser.autofill.pick(c.window.active, str(id))],
+  'login.suggest': ['overlay', (c) => c.browser.autofill.suggest(c.window.active)],
+  'login.manage': ['overlay', (c) => { c.window.hideOverlay(); c.browser.openInternal(c.window, 'passwords'); }],
+  // --- the passwords page. Passwords are sent one at a time, only when asked for.
+  'passwords.load': ['passwords', (c) => { const v = c.profile.vault; const s = c.profile.settings; const h = v.state === 'open' ? v.health() : null; return { state: v.state, master: v.hasMaster, offer: s.get('passwords.offer'), never: s.get('passwords.never'), lockAfter: s.get('passwords.lockAfter'), entries: h ? v.list().map(({ password, note, ...e }) => ({ ...e, host: new URL(e.origin).host, note: !!note, favicon: c.profile.favicons.get(e.origin), ...h.get(e.id) })) : [] }; }],
+  'passwords.reveal': ['passwords', (c, id) => { const e = c.profile.vault.get(str(id)); return e && { password: e.password, note: e.note }; }],
+  'passwords.copy': ['passwords', async (c, id, what) => { const e = c.profile.vault.get(str(id)); if (!e) return; const t = what === 'username' ? e.username : e.password; await clipboard.writeText(t); if (what !== 'username') { clearTimeout(c.browser.clipTimer); c.browser.clipTimer = setTimeout(() => clearCopied(t), c.browser.clipFor || 30000); } }],
+  'passwords.save': ['passwords', (c, id, e) => { if (id) c.profile.vault.update(str(id), e); else { const v = c.profile.vault; if (v.state === 'open' && v.list().some((x) => x.origin === siteOrigin(e.url) && x.username === String(e.username).trim())) throw new Error('You already have a login with that address and user name'); v.save(e); } }],
+  'passwords.remove': ['passwords', (c, id) => c.profile.vault.remove(str(id))],
+  'passwords.generate': ['passwords', (c, length, symbols) => generate(int(length), !!symbols)],
+  'passwords.unlock': ['passwords', (c, p) => c.profile.vault.unlock(str(p, 1000))],
+  'passwords.lock': ['passwords', (c) => c.profile.vault.lock()],
+  'passwords.master': ['passwords', (c, now, next) => c.profile.vault.setMaster(str(now, 1000), str(next, 1000))],
+  'passwords.afresh': ['passwords', (c) => c.profile.vault.startAfresh()],
+  'passwords.set': ['passwords', (c, k, v) => { if (!['passwords.offer', 'passwords.never', 'passwords.lockAfter'].includes(k)) throw new Error('Unknown setting'); c.profile.settings.set(k, v); }],
+  'passwords.import': ['passwords', async (c) => { const { filePaths } = await dialog.showOpenDialog(c.window.win, { title: 'Import passwords', properties: ['openFile'], filters: [{ name: 'Password file', extensions: ['csv'] }] }); return filePaths[0] ? importPasswords(c, filePaths[0]) : null; }],
+  'passwords.export': ['passwords', async (c) => {
+    const v = c.profile.vault; const list = v.list(); if ((await dialog.showMessageBox(c.window.win, { type: 'warning', message: 'Export passwords without protection?', detail: 'The file will show every password to anyone who opens it. Delete it as soon as you’ve used it.', buttons: ['Export', 'Cancel'], defaultId: 1, cancelId: 1 })).response !== 0) return false;
+    const { filePath } = await dialog.showSaveDialog(c.window.win, { title: 'Export passwords', defaultPath: 'Passwords.csv' }); if (!filePath) return false; await fs.writeFile(filePath, writeLogins(list), { mode: 0o600 }); return true; }],
   'panel.shield': ['shell', (c, a) => c.browser.shieldPanel(c.window, box(a))],
   'shield.set': ['overlay', (c, rule, value) => { const t = c.window.active; const site = siteOf(t?.url); if (!site) return; const v = { blocking: value ? null : 'off', cookies: value ? 'allow' : null, popups: value ? 'allow' : null }[str(rule)]; if (v === undefined) throw new Error('Unknown rule'); c.profile.rules.set(site, rule, v); c.browser.tell(['protection'], 'settings'); if (rule !== 'popups') { c.window.hideOverlay(); t.reload(); } else c.window.changed(); }],
   'shield.popup': ['overlay', (c, i) => { const t = c.window.active; const [url] = t?.popups.splice(int(i), 1) || []; c.window.hideOverlay(); if (url && /^https?:/.test(url)) c.window.addTab({ url, after: t, openerId: t.id }); }],
@@ -147,15 +169,23 @@ const COMMANDS = {
   'settings.pickFolder': ['settings', async (c) => { const { filePaths } = await dialog.showOpenDialog(c.window.win, { properties: ['openDirectory', 'createDirectory'], defaultPath: c.profile.downloads.folder() }); if (filePaths[0]) c.profile.settings.set('downloads.folder', filePaths[0]); }],
   'settings.permission': ['settings', (c, origin, permission) => c.profile.permissions.set(str(origin), str(permission), null)],
   'settings.clearData': ['settings', (c, w) => c.profile.clearData({ from: w.hours ? Date.now() - num(w.hours) * 36e5 : 0, history: !!w.history, cookies: !!w.cookies, cache: !!w.cache, downloads: !!w.downloads, permissions: !!w.permissions })],
-  'settings.page': ['settings', (c, page) => { if (page === 'protection') c.browser.openInternal(c.window, page); }],
+  'settings.page': ['settings', (c, page) => { if (['protection', 'passwords'].includes(page)) c.browser.openInternal(c.window, page); }],
   'cookies.sites': ['settings', (c) => c.profile.cookieSites()],
   'cookies.remove': ['settings', (c, site) => c.profile.removeCookies(str(site))],
   'settings.licences': ['settings', (c) => c.window.addTab({ url: require('node:url').pathToFileURL(app.isPackaged ? require('node:path').join(process.resourcesPath, 'licences.html') : require('node:path').join(__dirname, '../../build/licences.html')).href })],
   'settings.openFolder': ['settings', (c) => shell.openPath(c.profile.dir)],
   'settings.makeDefault': ['settings', async () => { for (const p of ['http', 'https']) app.setAsDefaultProtocolClient(p); if (process.platform === 'win32') await shell.openExternal(`ms-settings:defaultapps?registeredAppUser=${encodeURIComponent(name)}`); return app.isDefaultProtocolClient('https'); }],
   // --- links on internal pages
-  open: ['newtab history bookmarks', (c, url, o = {}) => c.window.openLink(openable(url), !!o.newTab)],
+  open: ['newtab history bookmarks passwords', (c, url, o = {}) => c.window.openLink(openable(url), !!o.newTab)],
 };
+/** Empty the clipboard, unless something else has been copied since. */
+async function clearCopied(text) { try { if ((await clipboard.readText()) === text) await clipboard.clear(); } catch (e) { console.error('Clipboard not cleared:', e.message); } }
+/** Read an exported password file, then offer to delete it, since it holds every password in plain text. */
+async function importPasswords(c, file) {
+  if ((await fs.stat(file)).size > 20e6) throw new Error('That file is too large'); const r = c.profile.vault.importAll(readLogins(await fs.readFile(file, 'utf8')));
+  if (r.added || r.same) { const { response } = await dialog.showMessageBox(c.window.win, { type: 'question', message: 'Delete the file you imported?', detail: 'It shows every password to anyone who opens it. Your logins are now saved in this browser.', buttons: ['Delete the file', 'Keep it'], defaultId: 0, cancelId: 1 }); if (response === 0) { await fs.unlink(file); r.deleted = true; } }
+  return r;
+}
 const table = new Map(Object.entries(COMMANDS).map(([k, [who, run]]) => [k, { who: new Set(who.split(' ')), run }]));
 
 /** Work out which internal page is calling. Anything else, including every website, gets null. */
@@ -175,6 +205,8 @@ function registerCommands(browser) {
   // From websites: the only two questions the preload script asks. The page itself can't send these.
   const frameOf = (event) => { const f = event.senderFrame; const tab = f && browser.tabOf(event.sender.id); return tab && /^https?:/.test(f.url) ? { f, guard: tab.profile.guard, top: f.top?.url || f.url } : null; };
   ipcMain.on('page-start', (event, agent) => { try { const x = frameOf(event); event.returnValue = x ? x.guard.pageStart(x.f.url, x.top, !x.f.parent, typeof agent === 'string' ? agent : '') : null; } catch (e) { console.error('Page start:', e); event.returnValue = null; } });
+  const login = (name, fn) => ipcMain.on(name, (event, d) => { const x = frameOf(event); const tab = x && browser.tabOf(event.sender.id); if (tab) fn(tab, x.f, d && typeof d === 'object' ? d : {}); }); const fill = () => browser.autofill;
+  login('login-focus', (t, f, d) => fill().focused(t, f, d)); login('login-blur', (t) => fill().blurred(t)); login('login-form', (t, f) => fill().present(t, f)); login('login-sent', (t, f, d) => fill().sent(t, f, d)); login('login-state', (t, f, d) => { if (!f.parent) fill().checked(t, d.asking === true); });
   ipcMain.on('gesture-on', (event) => { event.returnValue = browser.profile.settings.get('gestures.on') && !!browser.tabOf(event.sender.id); });
   ipcMain.on('gesture', (event, path) => { const tab = browser.tabOf(event.sender.id); if (tab && typeof path === 'string' && /^[LRUD]{1,4}$/.test(path)) tab.gesture(path); });
   ipcMain.handle('page-dom', (event, found) => { const x = frameOf(event); return x ? x.guard.pageDom(x.f.url, x.top, found) : ''; });

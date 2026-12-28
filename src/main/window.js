@@ -179,7 +179,7 @@ class Window {
     return {
       tabs: this.tabs.map((x) => x.tabState()), groups: this.groups, activeId: t?.id, url: page === 'newtab' ? '' : url, display: display(url), security: t?.security() || 'none', page,
       canBack: !!nav?.canGoBack(), canForward: !!nav?.canGoForward(), loading: !!t?.loading, crashed: !!t?.crashed, bookmarked: !!bookmarks.find(url), canBookmark: /^(https?|file):/.test(url),
-      update: this.browser.updater.state.status === 'ready', private: this.profile.private, shield: this.shieldState(t), side, zoom: t?.wc ? Math.round(t.wc.getZoomFactor() * 100) : 100, toolbar: settings.get('layout.toolbar'), star: settings.get('layout.star'), showShield: settings.get('layout.shield'), linkBar: settings.get('layout.links') === 'bar', material: settings.get('appearance.material') !== 'none' && process.platform === 'win32', who: this.browser.profiles.badge(),
+      update: this.browser.updater.state.status === 'ready', private: this.profile.private, shield: this.shieldState(t), login: this.browser.autofill.state(t), side, zoom: t?.wc ? Math.round(t.wc.getZoomFactor() * 100) : 100, toolbar: settings.get('layout.toolbar'), star: settings.get('layout.star'), showShield: settings.get('layout.shield'), linkBar: settings.get('layout.links') === 'bar', material: settings.get('appearance.material') !== 'none' && process.platform === 'win32', who: this.browser.profiles.badge(),
       bar: showBar ? bookmarks.children(1).map((b) => ({ id: b.id, title: b.title, folder: b.url === null, favicon: b.url ? this.profile.favicons.get(b.url) : '' })) : null,
       downloads: downloads.summary(), hasDownloads: downloads.live.size > 0 || downloads.unseen, maximized: this.win.isMaximized(), fullscreen: this.win.isFullScreen(),
     };
@@ -202,7 +202,8 @@ class Window {
     const s = this.overlayState; if (!s || this.closed) return;
     const box = this.win.getContentBounds(); const w = Math.min(width, box.width); const h = Math.min(height, box.height - s.anchor.y + SHADOW);
     const left = s.anchor.align === 'right' ? s.anchor.x - w + SHADOW : s.anchor.x - SHADOW;
-    this.overlay.setBounds({ x: Math.round(Math.max(-SHADOW, Math.min(left, box.width - w + SHADOW))), y: Math.round(s.anchor.y), width: Math.ceil(w), height: Math.ceil(h) });
+    let y = s.anchor.y; const whole = Math.min(height, box.height); if (s.anchor.above !== undefined && y + whole - SHADOW > box.height && s.anchor.above - whole + SHADOW > this.inset.top) y = s.anchor.above - whole + SHADOW; // no room below: open upwards
+    this.overlay.setBounds({ x: Math.round(Math.max(-SHADOW, Math.min(left, box.width - w + SHADOW))), y: Math.round(y), width: Math.ceil(w), height: Math.ceil(y === s.anchor.y ? h : whole) });
     this.overlay.setVisible(true);
     if (s.focus && !s.focused) { s.focused = true; this.overlay.webContents.focus(); }
   }
@@ -230,7 +231,7 @@ class Window {
   }
   navigationStarted(tab) {
     for (const p of this.prompts.filter((x) => x.tab === tab && x.kind === 'permission')) this.settle(p, p.fallback);
-    if (tab === this.active && this.overlayState && ['find', 'site', 'bookmark', 'shield'].includes(this.overlayState.kind)) this.hideOverlay();
+    if (tab === this.active && this.overlayState && ['find', 'site', 'bookmark', 'shield', 'logins'].includes(this.overlayState.kind)) this.hideOverlay();
   }
   askLogin(tab, auth) { return this.prompt(tab, 'login', { host: `${auth.host}:${auth.port}`, realm: auth.realm, proxy: auth.isProxy }, null); }
 

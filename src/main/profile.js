@@ -2,7 +2,7 @@
 // A profile owns everything about one user of the browser: cookies and cache (its own engine
 // session), history, bookmarks, permissions and settings. Nothing outside this object holds user data,
 // so running several profiles later means creating several of these.
-const { session } = require('electron');
+const { session, safeStorage } = require('electron');
 const path = require('node:path');
 const fs = require('node:fs');
 const { Settings } = require('./store/settings');
@@ -14,6 +14,7 @@ const { Favicons } = require('./favicons');
 const { Permissions } = require('./permissions');
 const { Downloads } = require('./downloads');
 const { serveInternalPages } = require('./internal-pages');
+const { Vault } = require('./passwords/vault');
 const { Blocker } = require('./privacy/blocker');
 const { Guard } = require('./privacy/guard');
 const { BlockStats } = require('./privacy/stats');
@@ -24,7 +25,7 @@ let privateCount = 0;
 class Profile {
   constructor(dir, tabOf, normal = null) {
     if (normal) {
-      Object.assign(this, { dir: normal.dir, private: true, settings: normal.settings, bookmarks: normal.bookmarks, blocker: normal.blocker, sessions: null, db: openDatabase(':memory:') });
+      Object.assign(this, { dir: normal.dir, private: true, settings: normal.settings, bookmarks: normal.bookmarks, blocker: normal.blocker, vault: normal.vault, sessions: null, db: openDatabase(':memory:') });
       this.rules = new SiteRules(this.db, normal.rules); this.open(session.fromPartition(`private-${++privateCount}`), tabOf); this.favicons.parent = normal.favicons; return;
     }
     this.dir = dir; this.private = false;
@@ -34,7 +35,7 @@ class Profile {
     this.bookmarks = new Bookmarks(this.db);
     this.sessions = new SessionStore(path.join(dir, 'session.json'));
     this.blocker = new Blocker(path.join(dir, 'Blocking'), this.settings);
-    this.rules = new SiteRules(this.db);
+    this.rules = new SiteRules(this.db); this.vault = new Vault(path.join(dir, 'passwords.vault'), safeStorage);
     this.open(session.fromPath(path.join(dir, 'Web')), tabOf);
     this.history.prune(this.settings.get('history.keepDays')); this.stats.prune(this.settings.get('history.keepDays'));
   }

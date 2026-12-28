@@ -80,7 +80,7 @@ class Tab {
     wc.on('did-stop-loading', () => { this.loading = false; if (/^http/.test(wc.getURL())) this.identify(wc.getURL()); changed(); });
     wc.on('did-start-navigation', (e) => {
       if (e.isMainFrame && !e.isSameDocument) {
-        this.popups = [];
+        this.popups = []; this.login = null; this.window?.hideOverlay('logins');
         this.failed = null; if (this.crashed) { this.crashed = false; this.window?.layout(); }
         this.window?.navigationStarted(this); changed(); }
     });
@@ -90,6 +90,7 @@ class Tab {
       this.view.setBackgroundColor(internalPage(url) ? '#00000000' : '#FFFFFF');
       this.remember(url); changed();
     });
+    wc.on('did-stop-loading', () => { if (this.candidate) this.window?.browser.autofill.settle(this); });
     wc.on('did-navigate-in-page', (_e, url, main) => { if (main) { this.remember(url); changed(); } });
     wc.on('page-title-updated', (_e, title) => { this.title = title; if (!this.failed && !this.profile.private) this.profile.history.setTitle(wc.getURL(), title); changed(); });
     wc.on('page-favicon-updated', async (_e, icons) => {

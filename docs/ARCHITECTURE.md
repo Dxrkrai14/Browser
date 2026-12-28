@@ -83,3 +83,14 @@ Consequences for Stage 4:
 - Each profile is a separate process with its own data folder (`profiles.js`). It costs more memory than sharing one process, but no code path can mix two profiles' data.
 - Updates come from this repository's GitHub releases over HTTPS and must match the published SHA-512 checksum. The checksum comes from the same place as the file, so the safety of updates rests on the GitHub account: keep two-factor authentication on. Code signing would add an independent check.
 - To release: raise `version` in `package.json`, commit to `main`, then on GitHub choose Actions > Windows > Run workflow. GitHub builds it on Windows, runs every test, installs and uninstalls it, and only then publishes.
+
+## 8. Passwords
+`src/main/passwords/` holds the vault, the CSV reader and the code that connects them to pages.
+
+- **On disk.** One file per profile, `passwords.vault`. The whole list, addresses included, is encrypted with AES-256-GCM. Its key is wrapped by Electron's safeStorage, which on Windows uses the signed-in Windows account. With a master password, the key is first wrapped using scrypt.
+- **What that protects against.** Without a master password: a copied or stolen file, and other Windows accounts. Not other programs running as the same user. With one: those too, while the vault is locked. Nothing protects an unlocked vault from malware on the computer.
+- **Losing access.** A new Windows account or computer can't read the file. Export first, or import again. A forgotten master password can't be recovered.
+- **Matching.** A login is offered only on the same site and never on an unencrypted page if it was saved on an encrypted one. Shared hosts such as github.io count each person's address as a separate site.
+- **Filling.** The page's script reports that a login field was focused by a person. The offer is drawn in the browser's own panel, which pages can't read or draw on. The password is sent only after a pick, and only to the frame it was offered for, after its address is checked again. Frames from another site get nothing. Nothing is filled on page load.
+- **Saving.** What was typed is held in memory until the page moves on. If a login form is still showing, the login is assumed to have failed and nothing is asked.
+- **Limits.** Private windows can fill but never save. Copied passwords are cleared from the clipboard after 30 seconds, though Windows clipboard history, if turned on, may keep its own copy.

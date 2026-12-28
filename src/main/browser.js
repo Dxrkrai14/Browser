@@ -1,5 +1,5 @@
 'use strict';
-const { app, dialog, nativeTheme, screen, systemPreferences, nativeImage } = require('electron');
+const { app, dialog, nativeTheme, screen, systemPreferences, nativeImage, powerMonitor } = require('electron');
 const path = require('node:path');
 const fs = require('node:fs');
 const { pathToFileURL } = require('node:url');
@@ -8,6 +8,7 @@ const { Window } = require('./window');
 const { Actions } = require('./actions');
 const { Updater, windowsUpdater } = require('./updater');
 const { Menus } = require('./menus');
+const { Autofill } = require('./passwords/autofill');
 const { registerCommands } = require('./commands');
 const { originOf } = require('./permissions');
 const { internalPage, display } = require('./address');
@@ -25,7 +26,7 @@ class Browser {
     this.windows = []; this.closed = []; this.trustedCerts = new Set(); this.promptId = 0; this.lastWindow = null; this.restored = false; this.quitting = false;
     this.privateProfile = null; this.tabOf = (id) => { for (const w of this.windows) for (const t of w.tabs) if (t.wc?.id === id) return t; return null; };
     this.profile = new Profile(path.join(app.getPath('userData'), 'Profiles', 'Default'), this.tabOf);
-    this.profiles = new Profiles(app); this.actions = new Actions(this); this.menus = new Menus(this); registerCommands(this);
+    this.profiles = new Profiles(app); this.autofill = new Autofill(this); this.idleAt = Date.now(); this.actions = new Actions(this); this.menus = new Menus(this); registerCommands(this);
     const { settings, bookmarks, blocker } = this.profile; this.setDns();
     nativeTheme.themeSource = settings.get('appearance.theme');
     settings.on('change', (key, value) => {
@@ -41,7 +42,9 @@ class Browser {
     nativeTheme.on('updated', () => this.windows.forEach((w) => w.themeChanged())); systemPreferences.on?.('accent-color-changed', () => this.restyle());
     bookmarks.on('change', () => { this.refresh(); this.tell(['bookmarks', 'newtab'], 'bookmarks'); });
     blocker.on('change', () => this.tell(['protection'], 'lists')); blocker.on('rebuilt', () => this.tell(['protection'], 'lists'));
-    this.attach(this.profile); this.sleeper = setInterval(() => this.sleepIdle(), 60000); this.sleeper.unref?.();
+    const { vault } = this.profile; vault.on('change', () => { this.windows.forEach((w) => w.tabs.forEach((t) => { if (t.login) t.login.list = vault.match(t.login.origin).map((e) => e.id); })); this.refresh(); this.tell(['passwords'], 'passwords'); });
+    for (const ev of ['lock-screen', 'suspend']) powerMonitor.on(ev, () => vault.lock());
+    this.attach(this.profile); this.sleeper = setInterval(() => { this.sleepIdle(); this.lockIdle(); }, 60000); this.sleeper.unref?.();
     this.updater = new Updater(settings, windowsUpdater({ app })); this.updater.on('change', () => { this.refresh(); this.tell(['settings'], 'update'); });
   }
   /** Connect a profile's downloads and permission questions to the windows showing it. */
@@ -147,6 +150,8 @@ class Browser {
   }
 
   // ---- looking after many tabs
+  lockIdle(idle = powerMonitor.getSystemIdleTime()) { const m = this.profile.settings.get('passwords.lockAfter'); if (m && idle > m * 60) this.profile.vault.lock(); }
+  loginsPanel(window, anchor) { const t = window.active; if (!this.autofill.live(t)) { this.openInternal(window, 'passwords'); return; } this.autofill.show(t, { ...anchor, width: 320 }); }
   sleepIdle(now = Date.now()) { const after = this.profile.settings.get('tabs.sleepAfter'); if (after) for (const w of this.windows) for (const t of w.tabs) if (now - t.lastUsed > after * 60000) t.sleep(); }
   /** Every open tab of this window's profile, most recently used first, and what was closed lately. */
   tabsPanel(window) {

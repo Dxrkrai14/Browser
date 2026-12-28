@@ -1,7 +1,8 @@
 'use strict';
 const { getDomain } = require('tldts-experimental');
-/** The name a person would use for a site: shop.example.co.uk and www.example.co.uk are both example.co.uk. */
-function siteOf(url) { try { const u = new URL(url); return /^(https?|wss?):$/.test(u.protocol) ? getDomain(u.hostname) || u.hostname : ''; } catch { return ''; } }
+/** The name a person would use for a site: shop.example.co.uk and www.example.co.uk are both example.co.uk.
+ *  Hosts that belong to many people (github.io, blogspot.com) count each person's address as its own site. */
+function siteOf(url) { try { const u = new URL(url); return /^(https?|wss?):$/.test(u.protocol) ? getDomain(u.hostname, { allowPrivateDomains: true }) || u.hostname : ''; } catch { return ''; } }
 
 /** Exceptions for single sites: 'blocking' off, 'cookies' or 'popups' allowed. Private windows read the normal ones but keep their own changes. */
 class SiteRules {

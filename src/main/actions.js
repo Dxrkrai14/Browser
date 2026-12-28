@@ -32,6 +32,7 @@ const ACTIONS = [
   { id: 'bookmarks', label: 'Bookmarks', keys: ['Ctrl+Shift+O'], run: (b, w) => b.openInternal(w, 'bookmarks') },
   { id: 'history', label: 'History', keys: ['Ctrl+H'], run: (b, w) => b.openInternal(w, 'history') },
   { id: 'downloads', label: 'Downloads', keys: ['Ctrl+J'], run: (b, w) => b.openInternal(w, 'downloads') },
+  { id: 'passwords', label: 'Passwords', keys: [], run: (b, w) => b.openInternal(w, 'passwords') },
   { id: 'protection', label: 'Ad and tracker blocking', keys: ['Ctrl+Shift+A'], run: (b, w) => b.openInternal(w, 'protection') },
   { id: 'clear-data', label: 'Clear browsing data', keys: ['Ctrl+Shift+Delete'], run: (b, w) => b.openInternal(w, 'settings', '#privacy') },
   { id: 'zoom-in', label: 'Zoom in', keys: ['Ctrl+=', 'Ctrl+Plus', 'Ctrl+numadd'], run: (b, w) => w.active?.zoom(1) },

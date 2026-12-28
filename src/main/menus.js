@@ -20,7 +20,7 @@ class Menus {
       i('new-tab'), i('new-window'), i('private-window'), SEP,
       { label: 'Recently closed', enabled: closed.length > 0, submenu: closed },
       { label: 'Restore previous session', visible: b.profile.sessions.previous.length > 0 && !b.restored, click: () => b.restorePrevious() },
-      i('history'), i('bookmarks'), i('downloads'), i('protection'), SEP,
+      i('history'), i('bookmarks'), i('downloads'), i('passwords'), i('protection'), SEP,
       { label: `Zoom (${zoom}%)`, submenu: [i('zoom-in'), i('zoom-out'), i('zoom-reset')] }, i('full-screen'), SEP,
       i('search-tabs'), i('find'), i('print'), i('save-page'), { label: 'Developer', submenu: [i('devtools'), i('view-source')] }, SEP,
       ...b.profiles.menu(window), { label: 'Settings', click: () => b.openInternal(window, 'settings') }, { label: 'Exit', click: () => b.quit() },

@@ -28,10 +28,14 @@ Known gaps in Stage 3:
 ## Stage 4: Advanced (in progress)
 Done in 0.5.0: tab groups with names, colours and folding; pinned and locked tabs; tab search with recently closed; duplicate finder; sleeping tabs; import of bookmarks and history from Chrome, Edge, Brave, Vivaldi, Opera and Firefox.
 
-Next: new tab widgets, download categories, bookmark tags, password manager, then extensions with a tested compatibility list.
+Done in 0.6.0: password manager with saving, filling, strong password suggestions, a check for weak and reused passwords, an optional master password, and CSV import and export.
+
+Next: new tab widgets, download categories, bookmark tags, then extensions with a tested compatibility list.
 
 Known gaps:
-- Passwords and cookies can't be read from other browsers, which encrypt them for themselves alone. Passwords can be brought over from an exported file once the password manager exists.
+- Passwords and cookies can't be read from other browsers, which encrypt them for themselves alone. Passwords come over through an exported CSV file.
+- Passkeys are not stored by this browser. Passwords aren't checked against lists of known leaks, and don't sync between computers.
+- Login fields inside closed shadow roots, and unusual forms, may not be recognised. The passwords page can copy a login by hand.
 - A sleeping tab restores its address, Back list, scroll position and form fields. Web apps that keep unsaved work only in memory, without warning about it, start fresh.
 
 ## Stage 5: Polish
