@@ -56,14 +56,16 @@ function makeTab(id) {
   const lock = h('span', { class: 'lock', title: 'Locked' }, icon('lock', 12)); el.append(lead, title, sound, lock, close);
   el.addEventListener('mousedown', (e) => { if (e.button === 1) e.preventDefault(); });
   el.addEventListener('pointerdown', (e) => { if (e.button !== 0 || e.target.closest('button')) return; run('tab.activate', id); drag = { id, el, at: state.side ? e.clientY : e.clientX, moved: false }; el.setPointerCapture(e.pointerId); });
-  el.addEventListener('pointermove', (e) => {
+  const follow = (e) => {
     if (drag?.el !== el) return; const d = (state.side ? e.clientY : e.clientX) - drag.at; if (!drag.moved && Math.abs(d) < 6) return; drag.moved = true; el.classList.add('dragging'); el.style.translate = state.side ? `0 ${d}px` : `${d}px`;
-  });
+  };
+  el.addEventListener('pointermove', follow);
   const drop = () => {
     if (drag?.el !== el) return; const { moved } = drag; drag = null; el.classList.remove('dragging');
     if (moved) { const middle = (x) => { const r = x.getBoundingClientRect(); return state.side ? r.top + r.height / 2 : r.left + r.width / 2; }; const c = middle(el); el.style.translate = ''; const to = [...tabsEl.querySelectorAll('.tab')].filter((x) => x !== el && middle(x.hidden ? chips.get(x.dataset.group).el : x) < c).length; run('tab.move', id, to); }
   };
-  el.addEventListener('pointerup', drop); el.addEventListener('pointercancel', () => { if (drag?.el === el) { drag = null; el.classList.remove('dragging'); el.style.translate = ''; } });
+  el.addEventListener('pointerup', (e) => { follow(e); drop(); }); // a quick release can come before the last move
+  el.addEventListener('pointercancel', () => { if (drag?.el === el) { drag = null; el.classList.remove('dragging'); el.style.translate = ''; } });
   return { el, lead, title, sound, close, key: '' };
 }
 // A group's name tag: click to fold it, right-click to edit, drag to move the whole group.
@@ -71,10 +73,10 @@ const chips = new Map();
 function makeChip(id) {
   const name = h('span'); const el = h('div', { class: 'chip', role: 'button', tabindex: '-1', oncontextmenu: (e) => { e.preventDefault(); editGroup(id); } }, name); let at = null, moved = false; const pos = (e) => (state.side ? e.clientY : e.clientX);
   el.addEventListener('pointerdown', (e) => { if (e.button === 0) { at = pos(e); moved = false; el.setPointerCapture(e.pointerId); } });
-  el.addEventListener('pointermove', (e) => { if (at === null) return; const d = pos(e) - at; if (!moved && Math.abs(d) < 6) return; moved = true; for (const x of [el, ...tabsEl.querySelectorAll(`.tab[data-group="${id}"]`)]) { x.style.translate = state.side ? `0 ${d}px` : `${d}px`; x.classList.add('dragging'); } });
+  const follow = (e) => { if (at === null) return; const d = pos(e) - at; if (!moved && Math.abs(d) < 6) return; moved = true; for (const x of [el, ...tabsEl.querySelectorAll(`.tab[data-group="${id}"]`)]) { x.style.translate = state.side ? `0 ${d}px` : `${d}px`; x.classList.add('dragging'); } }; el.addEventListener('pointermove', follow);
   const end = (e, cancel) => { if (at === null) return; at = null; const r = el.getBoundingClientRect(); const c = state.side ? r.top : r.left; for (const x of [el, ...tabsEl.querySelectorAll(`.tab[data-group="${id}"]`)]) { x.style.translate = ''; x.classList.remove('dragging'); } if (cancel) return; const g = state.groups.find((x) => x.id === id); if (!moved) { run('group.collapse', id, !g.collapsed); return; }
     const mid = (x) => { const b = (x.hidden ? chips.get(x.dataset.group).el : x).getBoundingClientRect(); return state.side ? b.top + b.height / 2 : b.left + b.width / 2; }; run('group.move', id, [...tabsEl.querySelectorAll('.tab')].filter((x) => x.dataset.group !== id && mid(x) < c).length); };
-  el.addEventListener('pointerup', (e) => end(e)); el.addEventListener('pointercancel', (e) => end(e, true)); return { el, name };
+  el.addEventListener('pointerup', (e) => { follow(e); end(e); }); el.addEventListener('pointercancel', (e) => end(e, true)); return { el, name };
 }
 function editGroup(id) { const c = chips.get(id); if (c) run('panel.group', id, below(c.el, 'left')); }
 const PAGE_ICON = { newtab: 'plus', settings: 'settings', history: 'clock', bookmarks: 'bookmark', downloads: 'download', protection: 'shield' };

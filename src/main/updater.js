@@ -41,7 +41,7 @@ function explain(err) {
   if (/ERR_(INTERNET|NAME|CONN|ADDRESS|NETWORK|TIMED)|ENOTFOUND|ECONN|ETIMEDOUT/.test(m)) return 'GitHub couldn’t be reached. It will try again later.';
   if (/sha512|checksum/i.test(m)) return 'The download was damaged or altered, so it was thrown away.';
   if (/404|No published versions|latest\.yml/i.test(m)) return 'No published version was found.';
-  console.error('Updater:', m.split('\n')[0]); return 'Something went wrong. It will try again later.';
+  const line = m.split('\n')[0].slice(0, 160); console.error('Updater:', line); return `Something went wrong. It will try again later. (${line})`;
 }
 /** The real one: Windows, installed copies only. */
 function windowsUpdater({ app }) { return process.platform === 'win32' && app.isPackaged ? () => { const { NsisUpdater } = require('electron-updater'); return new NsisUpdater(); } : null; }

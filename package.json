@@ -16,6 +16,7 @@
   "author": "Browser",
   "license": "GPL-3.0-only",
   "devDependencies": {
+    "@electron/asar": "^3.4.1",
     "electron": "^45.8.2",
     "electron-builder": "^26.18.0",
     "lucide-static": "^1.96.0"
@@ -36,8 +37,7 @@
       "!**/*.{map,d.ts,md}",
       "!node_modules/**/dist/esm/**",
       "!node_modules/@ghostery/adblocker/dist/*.umd*",
-      "!node_modules/tldts-experimental/dist/{es6,types}/**",
-      "!node_modules/**/src/**"
+      "!node_modules/tldts-experimental/dist/{es6,types}/**"
     ],
     "asar": true,
     "electronLanguages": [
