@@ -17,7 +17,7 @@ Known gaps in Stage 2:
 - Requests from service workers are blocked only when the page they belong to can be determined.
 - No element picker yet: hiding something by hand means writing a rule.
 
-## Stage 3: Customisation (this version, 0.4.0)
+## Stage 3: Customisation
 Done: themes (built in, saved, imported, exported), colours for light and dark, corners, spacing, text size, font, custom CSS, see-through frame on Windows 11, toolbar order and buttons, sidebar width, status bar, link preview, right-click menu choices, new tab colour or picture, editable shortcuts, mouse gestures, separate profiles, settings backup and restore. Automatic updates were moved up from Stage 5.
 
 Known gaps in Stage 3:
@@ -25,8 +25,14 @@ Known gaps in Stage 3:
 - New tab widgets (clock, weather, notes, to-do) are in Stage 4.
 - Bookmarks can't yet be copied from one profile to another except by export and import.
 
-## Stage 4: Advanced
-Extensions with a tested compatibility list, tab groups, pinned and locked tabs, tab search, suspension, new tab widgets, download categories, tags for bookmarks, import from Chrome, Edge and Firefox, configuration backup, passwords.
+## Stage 4: Advanced (in progress)
+Done in 0.5.0: tab groups with names, colours and folding; pinned and locked tabs; tab search with recently closed; duplicate finder; sleeping tabs; import of bookmarks and history from Chrome, Edge, Brave, Vivaldi, Opera and Firefox.
+
+Next: new tab widgets, download categories, bookmark tags, password manager, then extensions with a tested compatibility list.
+
+Known gaps:
+- Passwords and cookies can't be read from other browsers, which encrypt them for themselves alone. Passwords can be brought over from an exported file once the password manager exists.
+- A sleeping tab restores its address, Back list, scroll position and form fields. Web apps that keep unsaved work only in memory, without warning about it, start fresh.
 
 ## Stage 5: Polish
 Code signing, performance dashboard, accessibility pass, security review, reader mode, screenshots, split view, picture-in-picture, final testing on Windows 10 and 11.

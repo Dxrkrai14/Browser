@@ -10,7 +10,8 @@ const { Updater, windowsUpdater } = require('./updater');
 const { Menus } = require('./menus');
 const { registerCommands } = require('./commands');
 const { originOf } = require('./permissions');
-const { internalPage } = require('./address');
+const { internalPage, display } = require('./address');
+const { COLORS, duplicates } = require('./tab-groups');
 const { siteOf } = require('./privacy/site-rules');
 const { scheme } = require('../shared/brand');
 const { look, THEME_KEYS } = require('../shared/look');
@@ -40,13 +41,14 @@ class Browser {
     nativeTheme.on('updated', () => this.windows.forEach((w) => w.themeChanged())); systemPreferences.on?.('accent-color-changed', () => this.restyle());
     bookmarks.on('change', () => { this.refresh(); this.tell(['bookmarks', 'newtab'], 'bookmarks'); });
     blocker.on('change', () => this.tell(['protection'], 'lists')); blocker.on('rebuilt', () => this.tell(['protection'], 'lists'));
-    this.attach(this.profile);
+    this.attach(this.profile); this.sleeper = setInterval(() => this.sleepIdle(), 60000); this.sleeper.unref?.();
     this.updater = new Updater(settings, windowsUpdater({ app })); this.updater.on('change', () => { this.refresh(); this.tell(['settings'], 'update'); });
   }
   /** Connect a profile's downloads and permission questions to the windows showing it. */
   attach(profile) {
     let timer = null; const mine = () => this.windows.filter((w) => w.profile === profile);
     profile.downloads.on('change', () => { if (timer) return; timer = setTimeout(() => { timer = null; for (const w of mine()) { w.changed(); if (w.overlayState?.kind === 'downloads') w.sendOverlay('downloads'); for (const t of w.tabs) if (t.wc && internalPage(t.wc.getURL()) === 'downloads') t.wc.send('event', 'downloads'); } }, 250); });
+    profile.permissions.onUse = (wc, names) => { const t = wc && this.tabOf(wc.id); if (t && names.some((n) => ['camera', 'microphone'].includes(n))) t.usesMedia = true; };
     profile.permissions.ask = (wc, question) => {
       const window = mine().find((w) => w.tabs.some((t) => t.wc === wc)); const no = { allow: false, remember: false };
       return window ? window.prompt(window.tabs.find((t) => t.wc === wc), 'permission', question, no) : Promise.resolve(no);
@@ -109,8 +111,9 @@ class Browser {
     for (const saved of this.profile.sessions.previous) {
       const b = saved.bounds; const seen = b && screen.getAllDisplays().some(({ workArea: a }) => b.x < a.x + a.width - 80 && b.x + b.width > a.x + 80 && b.y >= a.y - 20 && b.y < a.y + a.height - 80);
       const w = this.openWindow({ urls: [], maximized: !!saved.maximized, ...(seen ? { bounds: b } : {}) });
-      for (const t of saved.tabs) w.addTab({ url: String(t.url), title: String(t.title || ''), favicon: this.profile.favicons.get(t.url), entries: Array.isArray(t.entries) ? t.entries : null, index: t.index | 0, activate: false });
-      w.activate(w.tabs[saved.active] || w.tabs[0]);
+      const groups = (Array.isArray(saved.groups) ? saved.groups : []).filter((g) => g && typeof g.id === 'string' && COLORS.includes(g.color)); w.groups = groups.map((g) => ({ id: g.id, name: String(g.name || '').slice(0, 60), color: g.color, collapsed: false })); const known = w.groups; const shut = groups.filter((g) => g.collapsed).map((g) => g.id);
+      for (const t of saved.tabs) { w.groups = known; w.addTab({ pinned: !!t.pinned, locked: !!t.locked, group: known.some((g) => g.id === t.group) ? t.group : null,  url: String(t.url), title: String(t.title || ''), favicon: this.profile.favicons.get(t.url), entries: Array.isArray(t.entries) ? t.entries : null, index: t.index | 0, activate: false }); }
+      w.groups = known; w.arrange(); w.activate(w.tabs[saved.active] || w.tabs[0]); for (const g of w.groups) if (shut.includes(g.id) && w.active.group !== g.id) g.collapsed = true; w.changed();
     }
   }
   moveToNewWindow(tab) { const { profile } = tab; const from = tab.window; const w = this.openWindow({ urls: [], profile }); from.releaseTab(tab); w.receiveTab(tab); }
@@ -142,6 +145,16 @@ class Browser {
     if (!item || window.profile.private) return; this.closed.splice(this.closed.indexOf(item), 1);
     window.addTab({ url: item.url, title: item.title, entries: item.entries, index: item.index, favicon: this.profile.favicons.get(item.url), at: Math.min(item.at, window.tabs.length) });
   }
+
+  // ---- looking after many tabs
+  sleepIdle(now = Date.now()) { const after = this.profile.settings.get('tabs.sleepAfter'); if (after) for (const w of this.windows) for (const t of w.tabs) if (now - t.lastUsed > after * 60000) t.sleep(); }
+  /** Every open tab of this window's profile, most recently used first, and what was closed lately. */
+  tabsPanel(window) {
+    const mine = this.windows.filter((w) => w.profile === window.profile); const all = mine.flatMap((w) => w.tabs.map((t) => ({ t, w }))).sort((a, b) => b.t.lastUsed - a.t.lastUsed);
+    const rows = all.map(({ t, w }) => { const g = w.groups.find((x) => x.id === t.group); return { ...t.tabState(), url: display(t.url), here: w === window && t === window.active, other: w !== window, groupName: g?.name || '', color: g?.color || '' }; });
+    window.showOverlay('tabs', { rows, closed: window.profile.private ? [] : this.closed.slice(-8).reverse().map((c) => ({ title: c.title || c.url, url: display(c.url), favicon: this.profile.favicons.get(c.url), n: this.closed.indexOf(c) })), duplicates: duplicates(all.map((x) => x.t)).length }, { x: Math.round(window.win.getContentBounds().width / 2 - 260), y: window.inset.top - 8, width: 520 });
+  }
+  closeDuplicates(window) { const all = this.windows.filter((w) => w.profile === window.profile).flatMap((w) => w.tabs); for (const t of duplicates(all)) t.window.closeTab(t); }
 
   // ---- things a window can show
   openInternal(window, page, hash = '') {

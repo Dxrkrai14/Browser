@@ -5,6 +5,7 @@ const { Tab } = require('./tab');
 const { Omnibox } = require('./omnibox');
 const { display, internalPage } = require('./address');
 const { textOn } = require('../shared/look');
+const { COLORS, arrange, place, placeGroup } = require('./tab-groups');
 const { siteOf } = require('./privacy/site-rules');
 const { scheme, name } = require('../shared/brand');
 
@@ -18,7 +19,7 @@ const SHADOW = 16; // transparent margin around overlay panels, for their shadow
 class Window {
   constructor(browser, { bounds, maximized = false, profile = browser.profile } = {}) {
     this.browser = browser; this.profile = profile;
-    this.tabs = []; this.active = null; this.inset = { top: 84, right: 0, bottom: 0, left: 0 };
+    this.tabs = []; this.groups = []; this.active = null; this.inset = { top: 84, right: 0, bottom: 0, left: 0 };
     this.pageFullscreen = false; this.overlayState = null; this.prompts = [];
     const web = { preload: PRELOAD, sandbox: true, contextIsolation: true, nodeIntegration: false, spellcheck: false };
     this.win = new BrowserWindow({
@@ -88,7 +89,8 @@ class Window {
     let i = at ?? this.tabs.length;
     if (after) { i = this.tabs.indexOf(after) + 1; while (this.tabs[i]?.openerId === after.id) i++; }
     this.tabs.splice(i, 0, tab);
-    if (adopt) tab.wake(adopt);
+    if (after?.group && !options.pinned && !options.group) tab.group = after.group; // links opened from a group stay in it
+    this.arrange(); if (adopt) tab.wake(adopt);
     if (activate) this.activate(tab); else if (options.wake) { tab.wake(); this.layout(); }
     this.changed(); return tab;
   }
@@ -100,35 +102,56 @@ class Window {
   activate(tab, { focus = true } = {}) {
     if (this.closed || !tab) return;
     const previous = this.active; if (previous !== tab) { this.showLink(''); this.hideOverlay(); this.stopFind(previous); }
-    this.active = tab; tab.wake(); this.attach(tab);
+    const g = this.groups.find((x) => x.id === tab.group); if (g?.collapsed) g.collapsed = false;
+    if (previous) previous.lastUsed = Date.now(); tab.lastUsed = Date.now(); this.active = tab; tab.wake(); this.attach(tab);
     if (previous && previous !== tab) previous.view?.setVisible(false);
     if (focus) { if (internalPage(tab.url) === 'newtab') this.focusAddress(); else tab.wc.focus(); }
     this.changed(); this.nextPrompt();
   }
   tabGone(tab) {
     const i = this.tabs.indexOf(tab); if (i < 0) return;
-    this.tabs.splice(i, 1);
+    const { group } = tab; this.tabs.splice(i, 1); this.arrange();
     for (const p of this.prompts.filter((x) => x.tab === tab)) this.settle(p, p.fallback);
     if (!this.tabs.length) { this.win.close(); return; }
-    if (this.active === tab) { this.active = null; this.activate(this.tabs.find((t) => t.id === tab.openerId) || this.tabs[Math.min(i, this.tabs.length - 1)]); }
+    if (this.active === tab) { this.active = null; const open = this.tabs.filter((t) => !this.groups.find((x) => x.id === t.group)?.collapsed || t.group === group); const near = this.tabs[Math.min(i, this.tabs.length - 1)]; this.activate(this.tabs.find((t) => t.id === tab.openerId) || (open.includes(near) ? near : open.at(-1)) || near); }
     this.changed();
   }
   closeTab(tab) {
-    if (!tab || !this.tabs.includes(tab)) return;
+    if (!tab || !this.tabs.includes(tab)) return; if (tab.locked) { this.send('locked', tab.id); return; }
     const snap = tab.snapshot(); if (internalPage(snap.url) !== 'newtab' && !this.profile.private) this.browser.rememberClosed({ ...snap, at: this.tabs.indexOf(tab) });
     tab.close();
   }
-  moveTab(id, to) {
-    const from = this.tabs.findIndex((t) => t.id === id); if (from < 0) return;
-    const [t] = this.tabs.splice(from, 1); this.tabs.splice(Math.max(0, Math.min(to, this.tabs.length)), 0, t); this.changed();
+  moveTab(id, to) { const t = this.tabs.find((x) => x.id === id); if (!t) return; this.tabs = place(this.tabs, t, to); this.arrange(); this.changed(); }
+
+  // ---- pinning, locking and groups
+  arrange() { this.tabs = arrange(this.tabs); this.groups = this.groups.filter((g) => this.tabs.some((t) => t.group === g.id)); }
+  pin(tab, on) { tab.pinned = on; if (on) tab.group = null; else this.tabs = [...this.tabs.filter((t) => t !== tab && t.pinned), tab, ...this.tabs.filter((t) => t !== tab && !t.pinned)]; this.arrange(); this.changed(); }
+  lock(tab, on) { tab.locked = on; this.changed(); }
+  /** Put tabs in a group, making a new one unless `id` names one that's here. */
+  group(tabs, id = null, { name = '', color = null, edit = true } = {}) {
+    let g = this.groups.find((x) => x.id === id); const fresh = !g;
+    if (!g) { const used = this.groups.map((x) => x.color); g = { id: id || `g${Date.now().toString(36)}${Math.floor(Math.random() * 1296).toString(36)}`, name, color: color || COLORS.slice(1).find((c) => !used.includes(c)) || 'blue', collapsed: false }; this.groups.push(g); }
+    for (const t of tabs) { t.pinned = false; t.group = g.id; } this.arrange(); this.changed(); if (fresh && edit) setTimeout(() => this.send('edit-group', g.id), 60); return g;
   }
+  /** One tab steps out to just after its group; a whole group simply dissolves where it is. */
+  ungroup(tabs) {
+    for (const t of tabs) { const id = t.group; t.group = null; const rest = this.tabs.filter((x) => x !== t); const last = rest.findLastIndex((x) => x.group === id); if (last >= 0 && tabs.length === 1) { rest.splice(last + 1, 0, t); this.tabs = rest; } }
+    this.arrange(); this.changed();
+  }
+  editGroup(id, { name, color }) { const g = this.groups.find((x) => x.id === id); if (!g) return; if (name !== undefined) g.name = String(name).slice(0, 60); if (COLORS.includes(color)) g.color = color; this.changed(); }
+  collapse(id, on) {
+    const g = this.groups.find((x) => x.id === id); if (!g) return; g.collapsed = on;
+    if (on && this.active?.group === id) { const out = this.tabs.filter((t) => !this.groups.find((x) => x.id === t.group)?.collapsed); const i = this.tabs.indexOf(this.active); const next = out.find((t) => this.tabs.indexOf(t) > i) || out.at(-1); if (next) this.activate(next); else this.addTab(); }
+    this.changed();
+  }
+  moveGroup(id, to) { this.tabs = placeGroup(this.tabs, id, to); this.arrange(); this.changed(); }
   /** Hand a live tab to another window without reloading it. */
   releaseTab(tab) {
-    const i = this.tabs.indexOf(tab); this.tabs.splice(i, 1); if (tab.view) this.win.contentView.removeChildView(tab.view);
+    const i = this.tabs.indexOf(tab); this.tabs.splice(i, 1); tab.group = null; this.arrange(); if (tab.view) this.win.contentView.removeChildView(tab.view);
     if (this.active === tab) { this.active = null; if (this.tabs.length) this.activate(this.tabs[Math.min(i, this.tabs.length - 1)]); }
     tab.window = null; if (!this.tabs.length) this.win.close(); this.changed();
   }
-  receiveTab(tab) { tab.window = this; this.tabs.push(tab); this.activate(tab); }
+  receiveTab(tab) { tab.window = this; this.tabs.push(tab); this.arrange(); this.activate(tab); }
 
   // ---- layout
   setInset(inset) { this.inset = inset; this.layout(); }
@@ -154,7 +177,7 @@ class Window {
     if (t) this.win.setTitle(t.tabState().title);
     const side = settings.get('appearance.tabs') === 'side'; const showBar = bar === 'always' || (bar === 'newtab' && page === 'newtab' && bookmarks.children(1).length > 0);
     return {
-      tabs: this.tabs.map((x) => x.tabState()), activeId: t?.id, url: page === 'newtab' ? '' : url, display: display(url), security: t?.security() || 'none', page,
+      tabs: this.tabs.map((x) => x.tabState()), groups: this.groups, activeId: t?.id, url: page === 'newtab' ? '' : url, display: display(url), security: t?.security() || 'none', page,
       canBack: !!nav?.canGoBack(), canForward: !!nav?.canGoForward(), loading: !!t?.loading, crashed: !!t?.crashed, bookmarked: !!bookmarks.find(url), canBookmark: /^(https?|file):/.test(url),
       update: this.browser.updater.state.status === 'ready', private: this.profile.private, shield: this.shieldState(t), side, zoom: t?.wc ? Math.round(t.wc.getZoomFactor() * 100) : 100, toolbar: settings.get('layout.toolbar'), star: settings.get('layout.star'), showShield: settings.get('layout.shield'), linkBar: settings.get('layout.links') === 'bar', material: settings.get('appearance.material') !== 'none' && process.platform === 'win32', who: this.browser.profiles.badge(),
       bar: showBar ? bookmarks.children(1).map((b) => ({ id: b.id, title: b.title, folder: b.url === null, favicon: b.url ? this.profile.favicons.get(b.url) : '' })) : null,
@@ -212,8 +235,8 @@ class Window {
   askLogin(tab, auth) { return this.prompt(tab, 'login', { host: `${auth.host}:${auth.port}`, realm: auth.realm, proxy: auth.isProxy }, null); }
 
   snapshot() {
-    const kept = this.tabs.filter((t) => internalPage(t.url) !== 'newtab' || t === this.active);
-    return { bounds: this.win.getNormalBounds(), maximized: this.win.isMaximized(), active: Math.max(0, kept.indexOf(this.active)), tabs: kept.map((t) => t.snapshot()) };
+    const kept = this.tabs.filter((t) => internalPage(t.url) !== 'newtab' || t === this.active || t.pinned);
+    return { bounds: this.win.getNormalBounds(), maximized: this.win.isMaximized(), active: Math.max(0, kept.indexOf(this.active)), groups: this.groups.map((g) => ({ ...g })), tabs: kept.map((t) => t.snapshot()) };
   }
 }
 module.exports = { Window };

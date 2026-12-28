@@ -41,3 +41,11 @@ body.side { grid-template: "strip toolbar" var(--side-h) "strip bar" auto "strip
 .side #strip { flex-direction: column; align-items: stretch; width: auto; margin: 0; padding: var(--side-h) 0 8px 8px; } .side #tabs { flex-direction: column; overflow: hidden auto; padding: 1px; } .side .tab { width: 100%; height: calc(var(--tab-h) + 2px); flex: none; } .side #new { padding: 4px 0 0 1px; } .side #drag { min-height: 20px; }
 .side #toolbar { padding: 0 calc(100vw - env(titlebar-area-width, 100vw) - env(titlebar-area-x, 0px) + 44px) 0 6px; app-region: drag; } .side #toolbar > * { app-region: no-drag; } .side #bar { padding-left: 6px; }
 body.fullscreen { display: block; } body.fullscreen #strip, body.fullscreen #toolbar, body.fullscreen #bar, body.fullscreen #links { display: none; }
+/* Groups, pinned and locked tabs */
+.chip { display: flex; align-items: center; gap: 6px; flex: none; align-self: center; max-width: 160px; height: calc(var(--tab-h) - 8px); padding: 0 9px; margin: 0 2px; border-radius: calc(var(--radius) * .75); background: var(--group); color: light-dark(#fff, #1B1B1B); font-weight: 600; font-size: calc(12px * var(--scale)); cursor: default; }
+.chip span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .chip.unnamed { padding: 0 7px; min-width: 18px; } .chip.unnamed span { display: none; } .chip:not([data-count=""])::after { content: attr(data-count); opacity: .85; } .chip.dragging { opacity: .8; z-index: 2; }
+.tab.grouped::after { content: ""; position: absolute; left: 6px; right: 6px; bottom: 0; height: 2px; border-radius: 1px; background: var(--group); }
+.tab.pinned { flex: 0 0 38px; width: 38px; min-width: 38px !important; padding: 0; justify-content: center; } .tab.pinned .title, .tab.pinned .close, .tab.pinned .lock, .tab.pinned > .icon-button { display: none; }
+.lock { display: none; color: var(--muted); padding-right: 5px; } .tab.locked .lock { display: block; } .tab.locked .close { display: none; }
+.side .tab.grouped::after { left: 0; right: auto; top: 5px; bottom: 5px; width: 2px; height: auto; } .side .tab.grouped { padding-left: 16px; } .side .chip { align-self: flex-start; margin: 6px 0 2px; max-width: 100%; }
+.side .tab.pinned { width: 100%; flex: none; padding: 0 5px 0 11px; justify-content: flex-start; } .side .tab.pinned .title { display: block; }

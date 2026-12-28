@@ -41,3 +41,5 @@ ul { list-style: none; margin: 0; padding: 0; }
 .download progress { display: block; width: 100%; height: 3px; margin-top: 5px; appearance: none; border: 0; background: var(--line); } .download progress::-webkit-progress-bar { background: var(--line); } .download progress::-webkit-progress-value { background: var(--accent); }
 .toast { position: fixed; left: 50%; bottom: 24px; translate: -50%; max-width: min(90vw, 520px); padding: 10px 16px; border-radius: var(--radius); background: var(--ink); color: var(--surface); z-index: 9; } .toast.bad { background: #A12B22; color: #fff; }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; } }
+/* Tab group colours */
+.c-grey { --group: light-dark(#6B7280, #9CA3AF); } .c-blue { --group: light-dark(#2F6BDE, #7FA8F5); } .c-red { --group: light-dark(#CC3B33, #F08B84); } .c-yellow { --group: light-dark(#B97A00, #F0C04A); } .c-green { --group: light-dark(#23824A, #72C795); } .c-pink { --group: light-dark(#C73683, #F28DC0); } .c-purple { --group: light-dark(#7E49C9, #BB97F2); } .c-cyan { --group: light-dark(#15808F, #69C7D4); }

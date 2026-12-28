@@ -12,7 +12,7 @@ let nextId = 1;
 
 /** One tab. The page behind it is only created when the tab is first shown, so restored tabs cost almost nothing. */
 class Tab {
-  constructor(window, { url = `${scheme}://newtab/`, title = '', favicon = '', entries = null, index = 0, openerId = null, load = {} } = {}) {
+  constructor(window, { url = `${scheme}://newtab/`, title = '', favicon = '', entries = null, index = 0, openerId = null, load = {}, pinned = false, locked = false, group = null } = {}) {
     this.id = nextId++;
     this.window = window;
     this.profile = window.profile;
@@ -20,6 +20,7 @@ class Tab {
     this.saved = { url, title, entries, index };
     this.loadInfo = load;
     this.title = title; this.favicon = favicon; this.openerId = openerId;
+    this.pinned = pinned; this.locked = locked; this.group = group; this.lastUsed = Date.now(); this.sleeping = false; this.usesMedia = false;
     this.loading = false; this.crashed = false; this.certError = null; this.failed = null;
     this.shield = { count: 0, hosts: new Map() }; this.popups = []; this.lastInput = 0; this.upgrade = null; this.threat = null; this.needsHttp = null; this.allowedThreat = null;
   }
@@ -84,7 +85,8 @@ class Tab {
         this.window?.navigationStarted(this); changed(); }
     });
     wc.on('did-navigate', (_e, url) => {
-      this.title = ''; this.favicon = this.profile.favicons.get(url); this.certError = null; this.threat = null; this.needsHttp = null; this.upgrade = null; clearTimeout(this.upgradeTimer);
+      const nav = wc.navigationHistory; this.title = nav.getEntryAtIndex(nav.getActiveIndex())?.title || ''; // known already when going back or waking up
+      this.favicon = this.profile.favicons.get(url); this.certError = null; this.threat = null; this.needsHttp = null; this.upgrade = null; clearTimeout(this.upgradeTimer);
       this.view.setBackgroundColor(internalPage(url) ? '#00000000' : '#FFFFFF');
       this.remember(url); changed();
     });
@@ -118,6 +120,7 @@ class Tab {
       if (response === 1 && this.wc && !wc.isDestroyed()) wc.forcefullyCrashRenderer();
     });
     wc.on('will-prevent-unload', (e) => {
+      if (this.sleeping) { this.sleeping = false; return; } // unsaved work: leave the page awake
       const r = dialog.showMessageBoxSync(this.window.win, { type: 'question', message: 'Leave this page?', detail: 'Changes you made may not be saved.', buttons: ['Leave', 'Stay'], defaultId: 1, cancelId: 1 });
       if (r === 0) e.preventDefault();
     });
@@ -150,7 +153,10 @@ class Tab {
     wc.on('before-input-event', (e, input) => this.window?.browser.actions.handleReserved(e, input, this.window));
     wc.on('found-in-page', (_e, r) => { if (r.finalUpdate) this.window?.sendOverlay('find-result', { at: r.activeMatchOrdinal, of: r.matches }); });
     wc.on('login', (event, _details, auth, done) => { event.preventDefault(); this.window.askLogin(this, auth).then((a) => (a ? done(a.user, a.password) : done())); });
-    wc.on('destroyed', () => { this.view = null; this.window?.tabGone(this); });
+    wc.on('destroyed', () => {
+      this.view = null; if (!this.sleeping) { this.window?.tabGone(this); return; }
+      this.sleeping = false; this.loading = false; if (this.window?.active === this) { this.wake(); this.window.attach(this); } changed();
+    });
   }
 
   remember(url) {
@@ -171,9 +177,20 @@ class Tab {
   reload(hard = false) { if (this.crashed || !hard) this.wc?.reload(); else this.wc?.reloadIgnoringCache(); }
   close() { if (this.wc && !this.crashed) this.wc.close({ waitForBeforeUnload: true }); else if (this.wc) this.wc.close(); else this.window.tabGone(this); }
 
+  /** Close the page but keep the tab. Its place on the page, form contents and Back list return when it's opened again. */
+  canSleep() {
+    const { wc } = this; if (!wc || this.sleeping || this.window?.active === this || this.loading || this.crashed || this.failed || this.locked || this.usesMedia || !/^https?:/.test(wc.getURL())) return false;
+    const host = new URL(wc.getURL()).hostname; return !wc.isCurrentlyAudible() && !wc.isDevToolsOpened() && !this.profile.settings.get('tabs.neverSleep').some((s) => host === s || host.endsWith(`.${s}`));
+  }
+  sleep() {
+    if (!this.canSleep()) return false; const nav = this.wc.navigationHistory; const all = nav.getAllEntries(); const at = nav.getActiveIndex(); const start = Math.max(0, at - 25);
+    this.saved = { url: this.wc.getURL(), title: this.title, entries: all.slice(start, at + 25), index: at - start }; this.sleeping = true; this.wc.close({ waitForBeforeUnload: true }); return true;
+  }
+
   /** Enough to bring the tab back later, with its Back and Forward lists. */
-  snapshot() {
-    if (!this.wc) return { url: this.saved.url, title: this.title, entries: this.saved.entries, index: this.saved.index };
+  snapshot() { return { ...this.place(), ...(this.pinned ? { pinned: true } : {}), ...(this.locked ? { locked: true } : {}), ...(this.group ? { group: this.group } : {}) }; }
+  place() {
+    if (!this.wc) return { url: this.saved.url, title: this.title, entries: this.saved.entries?.map(({ url, title }) => ({ url, title })) || null, index: this.saved.index };
     const nav = this.wc.navigationHistory;
     const all = nav.getAllEntries().map(({ url, title }) => ({ url, title })); let index = nav.getActiveIndex();
     const start = Math.max(0, index - 25); const entries = all.slice(start, index + 25); index -= start;
@@ -189,7 +206,7 @@ class Tab {
   }
   tabState() {
     return { id: this.id, title: this.title || display(this.url) || (internalPage(this.url) === 'newtab' ? 'New tab' : 'Loading'), favicon: this.favicon, page: internalPage(this.url),
-      loading: this.loading, audible: !!this.wc?.isCurrentlyAudible(), muted: !!this.wc?.isAudioMuted(), asleep: !this.view };
+      loading: this.loading, audible: !!this.wc?.isCurrentlyAudible(), muted: !!this.wc?.isAudioMuted(), asleep: !this.view, pinned: this.pinned, locked: this.locked, group: this.group };
   }
 }
 module.exports = { Tab };

@@ -13,6 +13,8 @@ const { LABELS } = require('./permissions');
 const { PRESETS } = require('../shared/look');
 const { TOOLBAR } = require('../shared/defaults');
 const { OPTIONAL } = require('./menus');
+const { COLORS } = require('./tab-groups');
+const importer = require('./importer');
 
 const str = (v, max = 8192) => { if (typeof v !== 'string' || v.length > max) throw new Error('Invalid text'); return v; };
 const int = (v) => { if (!Number.isSafeInteger(v)) throw new Error('Invalid number'); return v; };
@@ -32,6 +34,15 @@ const COMMANDS = {
   'tab.activate': ['shell', (c, id) => c.window.activate(c.window.tabs.find((t) => t.id === id))],
   'tab.close': ['shell', (c, id) => c.window.closeTab(c.window.tabs.find((t) => t.id === id))],
   'tab.move': ['shell', (c, id, to) => c.window.moveTab(int(id), int(to))],
+  'group.move': ['shell', (c, id, to) => c.window.moveGroup(str(id), int(to))],
+  'group.collapse': ['shell', (c, id, on) => c.window.collapse(str(id), !!on)],
+  'panel.group': ['shell', (c, id, a) => { const g = c.window.groups.find((x) => x.id === id); if (g) c.window.showOverlay('group', { group: g, colors: COLORS, count: c.window.tabs.filter((t) => t.group === id).length }, box(a)); }],
+  'group.edit': ['overlay', (c, id, change) => c.window.editGroup(str(id), change || {})],
+  'group.act': ['overlay', (c, id, what) => { const w = c.window; const mine = w.tabs.filter((t) => t.group === id); w.hideOverlay(); if (!mine.length) return; if (what === 'add') w.addTab({ after: mine.at(-1) }); if (what === 'ungroup') w.ungroup(mine); if (what === 'close') mine.forEach((t) => w.closeTab(t)); }],
+  'tabs.go': ['overlay', (c, id) => { c.window.hideOverlay(); c.browser.showTab(int(id)); }],
+  'tabs.close': ['overlay', (c, id) => { const t = c.browser.windows.filter((w) => w.profile === c.profile).flatMap((w) => w.tabs).find((x) => x.id === id); if (t) t.window.closeTab(t); }],
+  'tabs.reopen': ['overlay', (c, n) => { const item = c.browser.closed[int(n)]; c.window.hideOverlay(); if (item) c.browser.reopenClosed(c.window, item); }],
+  'tabs.dedupe': ['overlay', (c) => { c.window.hideOverlay(); c.browser.closeDuplicates(c.window); }],
   'tab.mute': ['shell', (c, id) => { const t = c.window.tabs.find((x) => x.id === id); if (t?.wc) { t.wc.setAudioMuted(!t.wc.isAudioMuted()); c.window.changed(); } }],
   'tab.menu': ['shell', (c, id) => c.browser.menus.tab(c.window, id)],
   stop: ['shell', (c) => c.window.active?.wc?.stop()],
@@ -94,6 +105,8 @@ const COMMANDS = {
     if (!tree.length) throw new Error('No bookmarks were found in that file. Export bookmarks from your other browser as HTML and choose that file.');
     return c.profile.bookmarks.importTree(tree);
   }],
+  'import.find': ['settings', () => importer.find().map(({ id, browser, profile, bookmarks, history }) => ({ id, browser, profile, bookmarks, history }))],
+  'import.run': ['settings', async (c, id, want) => { const s = importer.find()[int(id)]; if (!s) throw new Error('That browser’s data is no longer there'); return importer.bring(s, { bookmarks: !!want.bookmarks, history: !!want.history }, c.profile); }],
   'bookmarks.export': ['bookmarks settings', async (c) => {
     const { filePath } = await dialog.showSaveDialog(c.window.win, { title: 'Export bookmarks', defaultPath: 'Bookmarks.html' });
     if (!filePath) return false; await fs.writeFile(filePath, toBookmarksHtml(c.profile.bookmarks.tree())); return true;

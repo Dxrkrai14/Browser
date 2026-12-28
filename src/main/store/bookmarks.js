@@ -56,7 +56,9 @@ class Bookmarks extends EventEmitter {
     this.emit('change');
   }
   /** Import a parsed tree (see bookmarks-html.js) into its own folder. */
-  importTree(nodes, title = 'Imported bookmarks') {
+  importTree(nodes, title = 'Imported bookmarks') { return this.addTree(nodes, null, title); }
+  /** Add a tree inside `parent`, or inside a new folder when there is none. */
+  addTree(nodes, parent, title) {
     let count = 0;
     transaction(this.db, () => {
       const put = (list, parent) => {
@@ -65,7 +67,7 @@ class Bookmarks extends EventEmitter {
           else if (SAFE_URL.test(n.url)) { this._insert({ parent, title: n.title, url: n.url, added: n.added }); count++; }
         }
       };
-      put(nodes, this._insert({ parent: OTHER, title }));
+      put(nodes, parent ?? this._insert({ parent: OTHER, title }));
     });
     this.emit('change');
     return count;

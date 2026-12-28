@@ -19,6 +19,13 @@ class History {
       this.addVisit.run(id, at);
     });
   }
+  /** Add visits from another browser. Visits already here are skipped, so importing twice does no harm. */
+  importVisits(rows) {
+    let n = 0; const url = this.db.prepare(`INSERT INTO urls(url,title,host,visits,typed,last_visit) VALUES(?,?,?,0,0,?) ON CONFLICT(url) DO UPDATE SET title=CASE WHEN title='' THEN excluded.title ELSE title END RETURNING id`);
+    const visit = this.db.prepare('INSERT INTO visits(url_id,at) SELECT ?,? WHERE NOT EXISTS(SELECT 1 FROM visits WHERE url_id=? AND at=?)'); const count = this.db.prepare('UPDATE urls SET visits=visits+1, typed=typed+?, last_visit=MAX(last_visit,?) WHERE id=?'); const now = Date.now();
+    transaction(this.db, () => { for (const r of rows) { if (!/^https?:/.test(r.url) || r.url.length > 4096 || !(r.at > 0) || r.at > now) continue; const { id } = url.get(r.url, String(r.title || '').slice(0, 1000), hostOf(r.url), r.at); if (visit.run(id, r.at, id, r.at).changes) { count.run(r.typed ? 1 : 0, r.at, id); n++; } } });
+    return n;
+  }
   setTitle(url, title) { this.retitle.run(title, url); }
 
   /** Visits, newest first. `before` pages through long histories. */
@@ -28,9 +35,9 @@ class History {
       where.push(`(u.url LIKE ? ESCAPE '\\' OR u.title LIKE ? ESCAPE '\\')`); args.push(likeArg(word), likeArg(word));
     }
     if (host) { where.push('u.host=?'); args.push(host); }
-    if (before) { where.push('v.id<?'); args.push(before); }
+    if (before) { where.push('(v.at<? OR (v.at=? AND v.id<?))'); args.push(before.at, before.at, before.id); }
     return this.db.prepare(`SELECT v.id, v.at, u.url, u.title, u.host FROM visits v JOIN urls u ON u.id=v.url_id
-      WHERE ${where.join(' AND ')} ORDER BY v.id DESC LIMIT ?`).all(...args, Math.min(limit, 500));
+      WHERE ${where.join(' AND ')} ORDER BY v.at DESC, v.id DESC LIMIT ?`).all(...args, Math.min(limit, 500));
   }
   removeVisits(ids) {
     transaction(this.db, () => {

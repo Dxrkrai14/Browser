@@ -11,7 +11,7 @@ const star = iconButton('star', 'Bookmark this page (Ctrl+D)', () => run('panel.
 const downloads = iconButton('download', 'Downloads', () => run('panel.downloads', below(downloads, 'right')), { id: 'downloads-button' });
 const menu = iconButton('ellipsis-vertical', 'Menu', () => { const r = menu.getBoundingClientRect(); run('menu.main', { x: r.left, y: r.bottom + 4 }); }, { id: 'menu-button', 'aria-haspopup': 'menu' });
 const act = (name, label, id) => iconButton(name, label, () => run('action', id));
-const ITEMS = { ...nav, address, downloads, 'new-tab': act('plus', 'New tab', 'new-tab'), find: act('search', 'Find in page', 'find'), print: act('printer', 'Print', 'print'), bookmarks: act('bookmark', 'Bookmarks', 'bookmarks'), history: act('clock', 'History', 'history'), protection: act('shield-check', 'Ad and tracker blocking', 'protection'), 'full-screen': act('maximize', 'Full screen', 'full-screen') };
+const ITEMS = { ...nav, address, downloads, 'new-tab': act('plus', 'New tab', 'new-tab'), find: act('search', 'Find in page', 'find'), print: act('printer', 'Print', 'print'), bookmarks: act('bookmark', 'Bookmarks', 'bookmarks'), history: act('clock', 'History', 'history'), protection: act('shield-check', 'Ad and tracker blocking', 'protection'), 'search-tabs': act('layers', 'Search tabs', 'search-tabs'), 'full-screen': act('maximize', 'Full screen', 'full-screen') };
 const toolbar = $('#toolbar'), who = $('#who'); toolbar.append(menu); who.onclick = () => run('profiles.menu', { x: who.getBoundingClientRect().left, y: who.getBoundingClientRect().bottom + 6 });
 /** Put the buttons in the order chosen in Settings. The update notice, badges and menu always close the row. */
 let order = ''; function arrange(list) { const key = list.join(); if (key === order) return; order = key; const had = document.activeElement === input; for (const [k, el] of Object.entries(ITEMS)) if (!list.includes(k)) el.remove(); const first = $('#update'); for (const k of list) toolbar.insertBefore(ITEMS[k], first); if (had) input.focus(); }
@@ -53,7 +53,7 @@ function makeTab(id) {
   const el = h('div', { class: 'tab', role: 'tab', tabindex: '-1', onauxclick: (e) => { if (e.button === 1) run('tab.close', id); }, oncontextmenu: (e) => { e.preventDefault(); run('tab.menu', id); } });
   const lead = h('span', { class: 'lead' }), title = h('span', { class: 'title' });
   const sound = iconButton('volume-2', 'Mute tab', (e) => { e.stopPropagation(); run('tab.mute', id); }); const close = iconButton('x', 'Close tab', (e) => { e.stopPropagation(); run('tab.close', id); }, { class: 'icon-button close', size: 14, tabindex: '-1' });
-  el.append(lead, title, sound, close);
+  const lock = h('span', { class: 'lock', title: 'Locked' }, icon('lock', 12)); el.append(lead, title, sound, lock, close);
   el.addEventListener('mousedown', (e) => { if (e.button === 1) e.preventDefault(); });
   el.addEventListener('pointerdown', (e) => { if (e.button !== 0 || e.target.closest('button')) return; run('tab.activate', id); drag = { id, el, at: state.side ? e.clientY : e.clientX, moved: false }; el.setPointerCapture(e.pointerId); });
   el.addEventListener('pointermove', (e) => {
@@ -61,25 +61,39 @@ function makeTab(id) {
   });
   const drop = () => {
     if (drag?.el !== el) return; const { moved } = drag; drag = null; el.classList.remove('dragging');
-    if (moved) { const middle = (x) => { const r = x.getBoundingClientRect(); return state.side ? r.top + r.height / 2 : r.left + r.width / 2; }; const c = middle(el); el.style.translate = ''; const to = [...tabsEl.children].filter((x) => x !== el).filter((x) => middle(x) < c).length; run('tab.move', id, to); }
+    if (moved) { const middle = (x) => { const r = x.getBoundingClientRect(); return state.side ? r.top + r.height / 2 : r.left + r.width / 2; }; const c = middle(el); el.style.translate = ''; const to = [...tabsEl.querySelectorAll('.tab')].filter((x) => x !== el && middle(x.hidden ? chips.get(x.dataset.group).el : x) < c).length; run('tab.move', id, to); }
   };
   el.addEventListener('pointerup', drop); el.addEventListener('pointercancel', () => { if (drag?.el === el) { drag = null; el.classList.remove('dragging'); el.style.translate = ''; } });
   return { el, lead, title, sound, close, key: '' };
 }
+// A group's name tag: click to fold it, right-click to edit, drag to move the whole group.
+const chips = new Map();
+function makeChip(id) {
+  const name = h('span'); const el = h('div', { class: 'chip', role: 'button', tabindex: '-1', oncontextmenu: (e) => { e.preventDefault(); editGroup(id); } }, name); let at = null, moved = false; const pos = (e) => (state.side ? e.clientY : e.clientX);
+  el.addEventListener('pointerdown', (e) => { if (e.button === 0) { at = pos(e); moved = false; el.setPointerCapture(e.pointerId); } });
+  el.addEventListener('pointermove', (e) => { if (at === null) return; const d = pos(e) - at; if (!moved && Math.abs(d) < 6) return; moved = true; for (const x of [el, ...tabsEl.querySelectorAll(`.tab[data-group="${id}"]`)]) { x.style.translate = state.side ? `0 ${d}px` : `${d}px`; x.classList.add('dragging'); } });
+  const end = (e, cancel) => { if (at === null) return; at = null; const r = el.getBoundingClientRect(); const c = state.side ? r.top : r.left; for (const x of [el, ...tabsEl.querySelectorAll(`.tab[data-group="${id}"]`)]) { x.style.translate = ''; x.classList.remove('dragging'); } if (cancel) return; const g = state.groups.find((x) => x.id === id); if (!moved) { run('group.collapse', id, !g.collapsed); return; }
+    const mid = (x) => { const b = (x.hidden ? chips.get(x.dataset.group).el : x).getBoundingClientRect(); return state.side ? b.top + b.height / 2 : b.left + b.width / 2; }; run('group.move', id, [...tabsEl.querySelectorAll('.tab')].filter((x) => x.dataset.group !== id && mid(x) < c).length); };
+  el.addEventListener('pointerup', (e) => end(e)); el.addEventListener('pointercancel', (e) => end(e, true)); return { el, name };
+}
+function editGroup(id) { const c = chips.get(id); if (c) run('panel.group', id, below(c.el, 'left')); }
 const PAGE_ICON = { newtab: 'plus', settings: 'settings', history: 'clock', bookmarks: 'bookmark', downloads: 'download', protection: 'shield' };
 function drawTabs() {
   const ids = new Set(state.tabs.map((t) => t.id)); for (const [id, t] of tabEls) if (!ids.has(id)) { t.el.remove(); tabEls.delete(id); }
-  state.tabs.forEach((t, i) => {
-    let v = tabEls.get(t.id); if (!v) { v = makeTab(t.id); tabEls.set(t.id, v); }
-    if (tabsEl.children[i] !== v.el) tabsEl.insertBefore(v.el, tabsEl.children[i] || null);
+  const groups = new Map((state.groups || []).map((g) => [g.id, g])); for (const [id, c] of chips) if (!groups.has(id)) { c.el.remove(); chips.delete(id); }
+  let at = 0; let last = null; const put = (el) => { if (tabsEl.children[at] !== el) tabsEl.insertBefore(el, tabsEl.children[at] || null); at++; };
+  state.tabs.forEach((t) => {
+    let v = tabEls.get(t.id); if (!v) { v = makeTab(t.id); v.el.dataset.id = t.id; tabEls.set(t.id, v); } const g = groups.get(t.group);
+    if (g && last !== g.id) { let c = chips.get(g.id); if (!c) { c = makeChip(g.id); chips.set(g.id, c); } c.name.textContent = g.name; c.el.className = `chip c-${g.color}${g.name ? '' : ' unnamed'}`; const n = state.tabs.filter((x) => x.group === g.id).length; c.el.dataset.count = g.collapsed ? n : ''; c.el.title = `${g.name || 'Group'}: ${n} ${n === 1 ? 'tab' : 'tabs'}. Click to ${g.collapsed ? 'open' : 'fold'}, right-click to edit`; c.el.setAttribute('aria-expanded', String(!g.collapsed)); put(c.el); }
+    last = t.group; put(v.el); v.el.hidden = !!g?.collapsed; v.el.dataset.group = t.group || ''; for (const k of [...v.el.classList]) if (k.startsWith('c-')) v.el.classList.remove(k); if (g) v.el.classList.add(`c-${g.color}`); v.el.classList.toggle('grouped', !!g); v.el.classList.toggle('pinned', t.pinned); v.el.classList.toggle('locked', t.locked);
     const key = `${t.loading}|${t.favicon}|${t.page}`; if (key !== v.key) { v.key = key; v.lead.replaceChildren(t.loading ? h('span', { class: 'spinner' }) : t.page ? h('span', { class: 'favicon' }, icon(PAGE_ICON[t.page], 15)) : favicon(t.favicon)); }
-    if (v.title.textContent !== t.title) { v.title.textContent = t.title; v.el.title = t.title; }
+    if (v.title.textContent !== t.title) { v.title.textContent = t.title; v.el.title = t.title; v.el.setAttribute('aria-label', t.title); }
     v.el.setAttribute('aria-selected', t.id === state.activeId); v.el.classList.toggle('asleep', t.asleep);
     v.sound.hidden = !(t.audible || t.muted); if (v.muted !== t.muted) { v.muted = t.muted; v.sound.replaceChildren(icon(t.muted ? 'volume-x' : 'volume-2', 14)); v.sound.title = t.muted ? 'Unmute tab' : 'Mute tab'; }
   });
   tight(); if (shownId !== state.activeId) { shownId = state.activeId; tabEls.get(shownId)?.el.scrollIntoView({ inline: 'nearest', block: 'nearest' }); }
 }
-const tight = () => tabsEl.classList.toggle('tight', !!state && !state.side && tabsEl.clientWidth / state.tabs.length < 90);
+const tight = () => tabsEl.classList.toggle('tight', !!state && !state.side && tabsEl.clientWidth / state.tabs.filter((t) => !t.pinned).length < 90);
 
 // ---- bookmarks bar
 let barKey = '';
@@ -106,6 +120,7 @@ function draw(s) {
   downloads.hidden = !s.hasDownloads; downloads.querySelector('progress')?.remove(); if (s.downloads.active) { const p = h('progress', { 'aria-label': 'Download progress' }); p.value = s.downloads.progress; downloads.append(p); }
   document.body.classList.toggle('side', s.side); document.body.classList.toggle('maximized', s.maximized); $('#crashed').hidden = !s.crashed; document.body.classList.toggle('fullscreen', s.fullscreen);
 }
+on('edit-group', editGroup); on('locked', (id) => { const e = tabEls.get(id)?.el; e?.animate([{ translate: '0' }, { translate: '-3px' }, { translate: '3px' }, { translate: '0' }], { duration: 180, iterations: 2 }); });
 on('link', (url) => { $('#links').textContent = url; });
 const grip = $('#resize'); grip.addEventListener('pointerdown', (e) => { grip.setPointerCapture(e.pointerId); const move = (m) => document.documentElement.style.setProperty('--side', `${Math.max(160, Math.min(420, m.clientX))}px`); const up = (m) => { grip.removeEventListener('pointermove', move); run('sidebar.width', m.clientX); }; grip.addEventListener('pointermove', move); grip.addEventListener('pointerup', up, { once: true }); });
 on('state', draw); on('focus-address', () => { input.focus(); input.select(); });

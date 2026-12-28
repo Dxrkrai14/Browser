@@ -22,23 +22,28 @@ class Menus {
       { label: 'Restore previous session', visible: b.profile.sessions.previous.length > 0 && !b.restored, click: () => b.restorePrevious() },
       i('history'), i('bookmarks'), i('downloads'), i('protection'), SEP,
       { label: `Zoom (${zoom}%)`, submenu: [i('zoom-in'), i('zoom-out'), i('zoom-reset')] }, i('full-screen'), SEP,
-      i('find'), i('print'), i('save-page'), { label: 'Developer', submenu: [i('devtools'), i('view-source')] }, SEP,
+      i('search-tabs'), i('find'), i('print'), i('save-page'), { label: 'Developer', submenu: [i('devtools'), i('view-source')] }, SEP,
       ...b.profiles.menu(window), { label: 'Settings', click: () => b.openInternal(window, 'settings') }, { label: 'Exit', click: () => b.quit() },
     ], at);
   }
 
   tab(window, id) {
-    const t = window.tabs.find((x) => x.id === id); if (!t) return; const b = this.browser; const n = window.tabs.indexOf(t);
-    const closeAll = (list) => list.forEach((x) => window.closeTab(x));
+    const t = window.tabs.find((x) => x.id === id); if (!t) return; const b = this.browser; const n = window.tabs.indexOf(t); const spare = (list) => list.filter((x) => !x.pinned && !x.locked);
+    const closeAll = (list) => spare(list).forEach((x) => window.closeTab(x)); const others = window.groups.filter((g) => g.id !== t.group); const right = window.tabs.slice(n + 1);
     this.popup(window, [
       this.item('new-tab', window), SEP,
       { label: 'Reload', click: () => { t.wake(); t.reload(); } },
-      { label: 'Duplicate', click: () => { const s = t.snapshot(); window.addTab({ ...s, favicon: t.favicon, after: t }); } },
-      { label: t.wc?.isAudioMuted() ? 'Unmute' : 'Mute', enabled: !!t.wc, click: () => { t.wc.setAudioMuted(!t.wc.isAudioMuted()); window.changed(); } },
+      { label: 'Duplicate', click: () => { const s = t.snapshot(); window.addTab({ ...s, locked: false, favicon: t.favicon, after: t }); } },
+      { label: t.wc?.isAudioMuted() ? 'Unmute' : 'Mute', enabled: !!t.wc, click: () => { t.wc.setAudioMuted(!t.wc.isAudioMuted()); window.changed(); } }, SEP,
+      { label: t.pinned ? 'Unpin' : 'Pin', click: () => window.pin(t, !t.pinned) },
+      { label: t.locked ? 'Unlock' : 'Lock', toolTip: 'A locked tab can’t be closed by accident', click: () => window.lock(t, !t.locked) },
+      { label: 'Add to group', submenu: [{ label: 'New group', click: () => window.group([t]) }, ...(others.length ? [SEP] : []), ...others.map((g) => ({ label: g.name.replace(/&/g, '&&') || `Unnamed ${g.color} group`, click: () => window.group([t], g.id) }))] },
+      { label: 'Remove from group', visible: !!t.group, click: () => window.ungroup([t]) },
+      { label: 'Put to sleep', enabled: t.canSleep(), click: () => t.sleep() },
       { label: 'Move to new window', enabled: window.tabs.length > 1, click: () => b.moveToNewWindow(t) }, SEP,
-      { label: 'Close', click: () => window.closeTab(t) },
-      { label: 'Close other tabs', enabled: window.tabs.length > 1, click: () => { window.activate(t); closeAll(window.tabs.filter((x) => x !== t)); } },
-      { label: 'Close tabs to the right', enabled: n < window.tabs.length - 1, click: () => closeAll(window.tabs.slice(n + 1)) },
+      { label: 'Close', enabled: !t.locked, click: () => window.closeTab(t) },
+      { label: 'Close other tabs', enabled: spare(window.tabs).some((x) => x !== t), click: () => { window.activate(t); closeAll(window.tabs.filter((x) => x !== t)); } },
+      { label: 'Close tabs to the right', enabled: spare(right).length > 0, click: () => closeAll(right) },
       this.item('reopen-tab', window, { enabled: b.closed.length > 0 }),
     ]);
   }

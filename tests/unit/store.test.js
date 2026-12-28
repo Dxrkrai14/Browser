@@ -7,7 +7,7 @@ test('history: record, search, delete, prune', () => {
   const db = openDatabase(path.join(dir(), 'a')); const h = new History(db); const now = Date.now();
   h.record('https://a.com/1', { title: 'Boats 100%', at: now - 40 * DAY }); h.record('https://a.com/1', { at: now - DAY, typed: true }); h.record('https://b.com/', { title: 'Tea', at: now }); h.record('browser://settings/'); h.record('file:///x');
   assert.equal(h.list().length, 3); assert.equal(h.list({ query: '100%' }).length, 2); assert.equal(h.list({ query: '1_0' }).length, 0); assert.equal(h.list({ host: 'b.com' }).length, 1); assert.equal(h.match(['boats'])[0].visits, 2);
-  assert.equal(h.list({ limit: 2 }).length, 2); assert.equal(h.list({ before: h.list({ limit: 2 }).at(-1).id }).length, 1);
+  assert.equal(h.list({ limit: 2 }).length, 2); assert.equal(h.list({ before: h.list({ limit: 2 }).at(-1) }).length, 1);
   h.prune(30, now); assert.equal(h.list().length, 2); assert.equal(h.match(['boats'])[0].visits, 1);
   h.removeVisits([h.list()[0].id]); assert.deepEqual(h.list().map((v) => v.host), ['a.com']); h.removeHost('a.com'); assert.equal(db.prepare('SELECT COUNT(*) n FROM visits').get().n, 0);
 });

@@ -43,6 +43,21 @@ const PANELS = {
       everywhere ? flip('Block ads and trackers', 'Turn off if this site doesn’t work', on, 'blocking') : null, third ? flip('Allow third-party cookies', 'Some sign-in and payment steps need them', cookies, 'cookies') : null, flip('Allow pop-ups', 'On this site only', popupsAllowed, 'popups'),
       h('div', { class: 'actions' }, button('Blocking details', () => run('action', 'protection')))];
   },
+  group({ group: g, colors, count }) {
+    const name = h('input', { class: 'field', value: g.name, placeholder: 'Name this group', 'aria-label': 'Group name', maxlength: '60', oninput: () => run('group.edit', g.id, { name: name.value }), onkeydown: (e) => { if (e.key === 'Enter') close(); } }); setTimeout(() => name.select(), 30); const act = (what) => () => run('group.act', g.id, what);
+    const dots = colors.map((c) => h('button', { type: 'button', class: `dot c-${c}`, title: c[0].toUpperCase() + c.slice(1), 'aria-label': `${c} colour`, 'aria-pressed': String(c === g.color), onclick: (e) => { run('group.edit', g.id, { color: c }); dots.forEach((d) => d.setAttribute('aria-pressed', String(d === e.currentTarget))); } }));
+    return [name, h('div', { class: 'dots' }, dots), h('div', { class: 'list' }, h('button', { type: 'button', onclick: act('add') }, 'New tab in this group'), h('button', { type: 'button', onclick: act('ungroup') }, 'Ungroup'), h('button', { type: 'button', onclick: act('close') }, count === 1 ? 'Close its tab' : `Close all ${count} tabs`))];
+  },
+  tabs({ rows, closed, duplicates }) {
+    panel.className = 'tabs'; let at = 0; const list = h('div', { role: 'listbox' }); let shown = [];
+    const field = h('input', { placeholder: 'Search tabs', 'aria-label': 'Search tabs', oninput: () => { at = 0; draw(); }, onkeydown: (e) => { if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); if (shown.length) { at = (at + (e.key === 'ArrowDown' ? 1 : -1) + shown.length) % shown.length; mark(); } } else if (e.key === 'Enter') shown[at]?.go(); } });
+    const mark = () => [...list.querySelectorAll('.row')].forEach((r, i) => { r.setAttribute('aria-selected', String(i === at)); if (i === at) r.scrollIntoView({ block: 'nearest' }); });
+    const row = (r, go, extra) => { shown.push({ go }); return h('div', { class: 'row', role: 'option', onclick: go }, favicon(r.favicon), h('span', { class: 'title' }, r.title), r.groupName ? h('span', { class: `tag c-${r.color}` }, r.groupName) : null, h('span', { class: 'detail' }, r.here ? 'This tab' : r.other ? `${r.url} (other window)` : r.url), extra); };
+    const draw = () => { shown = []; const words = field.value.toLowerCase().split(/\s+/).filter(Boolean); const fits = (r) => words.every((w) => `${r.title} ${r.url} ${r.groupName || ''}`.toLowerCase().includes(w));
+      const open = rows.filter(fits).map((r) => row(r, () => run('tabs.go', r.id), r.locked ? null : iconButton('x', `Close ${r.title}`, async (e) => { e.stopPropagation(); await run('tabs.close', r.id); rows = rows.filter((x) => x !== r); draw(); }, { size: 13 }))); const gone = closed.filter(fits).map((r) => row(r, () => run('tabs.reopen', r.n)));
+      list.replaceChildren(...(open.length || gone.length ? [...open, ...(gone.length ? [h('h3', {}, 'Recently closed'), ...gone] : [])] : [h('p', { class: 'muted' }, 'No tab matches.')])); mark(); };
+    draw(); setTimeout(() => field.focus(), 30); return [h('div', { class: 'top' }, icon('search', 15), field, duplicates ? button(`Close ${duplicates} duplicate${duplicates === 1 ? '' : 's'}`, () => run('tabs.dedupe')) : null), list];
+  },
   find() {
     panel.className = 'find'; const count = h('output'); let last = '';
     const go = (o) => { run('find.query', field.value, o); if (!field.value) count.textContent = ''; last = field.value; };

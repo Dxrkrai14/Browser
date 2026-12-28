@@ -15,7 +15,7 @@ function item(v) {
 }
 async function load(append = false) {
   const mine = ++serial; if (!append) { last = null; lastDay = ''; picked.clear(); count(); } const rows = await run('history.list', { query: f.query, host: f.host, before: last, limit: 150, ...range() }); if (mine !== serial) return; if (!append) list.replaceChildren();
-  for (const v of rows) { const d = dayName(v.at); if (d !== lastDay) { list.append(h('h2', { class: 'day' }, d)); lastDay = d; } list.append(item(v)); last = v.id; }
+  for (const v of rows) { const d = dayName(v.at); if (d !== lastDay) { list.append(h('h2', { class: 'day' }, d)); lastDay = d; } list.append(item(v)); last = { id: v.id, at: v.at }; }
   more.hidden = rows.length < 150; site.hidden = forget.hidden = !f.host; site.textContent = `${f.host}  ×`; forget.textContent = `Delete everything from ${f.host}`;
   if (!list.children.length) list.append(h('p', { class: 'empty' }, f.query || f.host || f.date || f.range !== 'all' ? 'No visits match. Try a different word or date.' : 'Pages you visit will be listed here. They’re stored only on this computer.'));
 }

@@ -21,7 +21,7 @@ const ENGINES = [
   { id: 'ecosia', name: 'Ecosia', shortcut: '@e', url: 'https://www.ecosia.org/search?q=%s' },
 ];
 
-const TOOLBAR = ['back', 'forward', 'reload', 'home', 'address', 'new-tab', 'find', 'print', 'bookmarks', 'history', 'protection', 'full-screen', 'downloads'];
+const TOOLBAR = ['back', 'forward', 'reload', 'home', 'address', 'new-tab', 'find', 'print', 'search-tabs', 'bookmarks', 'history', 'protection', 'full-screen', 'downloads'];
 const KEYS = /^(?:(?:Ctrl|Alt|Shift)\+){0,3}(?:[A-Z0-9]|F(?:[1-9]|1\d|2[0-4])|Left|Right|Up|Down|Home|End|PageUp|PageDown|Insert|Delete|Tab|Space|Plus|[-=[\]\\;',./`#])$/;
 const GESTURE = /^[LRUD]{1,4}$/;
 const hex = (x) => typeof x === 'string' && /^#[0-9a-f]{6}$/i.test(x);
@@ -44,6 +44,8 @@ const SETTINGS = {
   'appearance.css': { default: '', valid: text(100000) },
   'appearance.material': { default: 'none', valid: oneOf('none', 'mica', 'acrylic') }, // see-through frame, Windows 11 only
   'themes.saved': { default: [], valid: (x) => Array.isArray(x) && x.length <= 50 && x.every(theme) && new Set(x.map((t) => t.name)).size === x.length },
+  'tabs.sleepAfter': { default: 0, valid: whole(0, 1440) }, // minutes unused before a tab sleeps; 0 is never
+  'tabs.neverSleep': { default: [], valid: (x) => Array.isArray(x) && x.length <= 200 && x.every((s) => typeof s === 'string' && /^[^\s/]{1,200}$/.test(s)) },
   'layout.sidebar': { default: 232, valid: whole(160, 420) },
   'layout.toolbar': { default: ['back', 'forward', 'reload', 'address', 'downloads'], valid: (x) => Array.isArray(x) && x.includes('address') && x.every((i) => TOOLBAR.includes(i)) && new Set(x).size === x.length },
   'layout.star': { default: true, valid: bool },

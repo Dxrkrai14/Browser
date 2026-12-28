@@ -50,8 +50,9 @@ class Permissions {
     const never = this.settings.get('permissions.block'); const known = names.map((n) => this.saved(origin, n) ?? (never.includes(n) ? false : undefined));
     if (known.includes(false)) return false;
     const open = names.filter((_, i) => known[i] === undefined);
-    if (!open.length) return true;
+    if (!open.length) { this.onUse?.(wc, names); return true; }
     const { allow, remember } = await this.ask(wc, { origin, names: open, labels: open.map((n) => LABELS[n]) });
+    if (allow && this.onUse) this.onUse(wc, names);
     if (remember) for (const n of open) this.set(origin, n, allow);
     return allow;
   }
