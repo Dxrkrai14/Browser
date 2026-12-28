@@ -50,7 +50,9 @@ function readBookmarks({ kind, dir }) {
   }
   return withCopy(path.join(dir, 'places.sqlite'), (db) => {
     const rows = db.prepare('SELECT b.id, b.type, b.parent, b.title, b.guid, b.dateAdded at, p.url FROM moz_bookmarks b LEFT JOIN moz_places p ON p.id=b.fk ORDER BY b.parent, b.position').all(); const by = new Map(); for (const r of rows) by.set(r.parent, [...(by.get(r.parent) || []), r]);
-    const kids = (id) => (by.get(id) || []).filter((r) => r.type === 2 || (r.type === 1 && r.url && !r.url.startsWith('place:'))).map((r) => (r.type === 2 ? { title: r.title || 'Folder', added: Math.round(r.at / 1000), children: kids(r.id) } : { title: r.title || r.url, url: r.url, added: Math.round(r.at / 1000) }));
+    const tags = new Map(); const tagRoot = rows.find((x) => x.guid === 'tags________'); // Firefox keeps each tag as a hidden folder of addresses
+    for (const t of (tagRoot && by.get(tagRoot.id)) || []) for (const r of by.get(t.id) || []) if (r.url && t.title) tags.set(r.url, [...(tags.get(r.url) || []), t.title]);
+    const kids = (id) => (by.get(id) || []).filter((r) => r.type === 2 || (r.type === 1 && r.url && !r.url.startsWith('place:'))).map((r) => (r.type === 2 ? { title: r.title || 'Folder', added: Math.round(r.at / 1000), children: kids(r.id) } : { title: r.title || r.url, url: r.url, added: Math.round(r.at / 1000), tags: tags.get(r.url) }));
     const root = (g) => { const r = rows.find((x) => x.guid === g); return r ? kids(r.id) : []; }; const mobile = root('mobile______'); return { bar: root('toolbar_____'), other: [...root('menu________'), ...root('unfiled_____'), ...(mobile.length ? [{ title: 'Mobile bookmarks', added: Date.now(), children: mobile }] : [])] };
   });
 }

@@ -30,6 +30,10 @@ const colors = (x) => !!x && typeof x === 'object' && !Array.isArray(x) && Objec
 const theme = (t) => !!t && typeof t.name === 'string' && t.name.trim().length > 0 && t.name.length <= 60 && !!t.values && typeof t.values === 'object' && Object.entries(t.values).every(([k, v]) => /^appearance\./.test(k) && Object.hasOwn(SETTINGS, k) && SETTINGS[k].valid(v));
 const whole = (min, max) => (x) => Number.isInteger(x) && x >= min && x <= max;
 
+const { KINDS } = require('./file-kinds');
+const WIDGETS = ['clock', 'weather', 'todo', 'notes'];
+const place = (p) => p === null || (!!p && typeof p.name === 'string' && p.name.length > 0 && p.name.length <= 80 && Math.abs(p.lat) <= 90 && Math.abs(p.lon) <= 180 && Object.keys(p).length === 3);
+
 const SETTINGS = {
   'startup.mode': { default: 'newtab', valid: oneOf('newtab', 'restore', 'home') },
   'home.url': { default: '', valid: (x) => x === '' || isHttp(x) },
@@ -57,6 +61,10 @@ const SETTINGS = {
   'gestures.map': { default: { L: 'back', R: 'forward', U: 'new-tab', DR: 'close-tab', UD: 'reload', DU: 'reopen-tab' }, valid: (x) => !!x && typeof x === 'object' && !Array.isArray(x) && Object.entries(x).length <= 40 && Object.entries(x).every(([k, v]) => GESTURE.test(k) && /^[a-z0-9-]{1,40}$/.test(v)) },
   'menu.hidden': { default: [], valid: (x) => Array.isArray(x) && x.length < 60 && x.every((i) => /^[a-z-]{1,40}$/.test(i)) },
   'newtab.show': { default: 'all', valid: oneOf('all', 'sites', 'blank') },
+  'newtab.widgets': { default: [], valid: (x) => Array.isArray(x) && x.every((w) => WIDGETS.includes(w)) && new Set(x).size === x.length },
+  'clock.hours': { default: 'system', valid: oneOf('system', '12', '24') },
+  'weather.place': { default: null, valid: place },
+  'weather.unit': { default: 'c', valid: oneOf('c', 'f') },
   'search.engine': { default: 'google', valid: text(40) },
   'search.engines': {
     default: ENGINES,
@@ -91,6 +99,8 @@ const SETTINGS = {
   'history.record': { default: true, valid: bool },
   'history.keepDays': { default: 0, valid: (x) => Number.isInteger(x) && x >= 0 && x <= 3650 },
   'downloads.folder': { default: '', valid: text(1000) },
+  'downloads.sort': { default: false, valid: bool }, // a folder for each type of file
+  'downloads.folders': { default: {}, valid: (x) => !!x && typeof x === 'object' && !Array.isArray(x) && Object.entries(x).every(([k, v]) => Object.hasOwn(KINDS, k) && text(1000)(v) && v.length > 0) },
   'downloads.ask': { default: false, valid: bool },
 };
 module.exports = { SETTINGS, TOOLBAR };

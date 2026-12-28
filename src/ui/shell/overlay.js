@@ -1,4 +1,4 @@
-import { $, h, icon, favicon, iconButton, downloadRow } from '/lib/dom.js';
+import { $, h, icon, favicon, iconButton, downloadRow, tagField } from '/lib/dom.js';
 const { run, on } = window.browser; const panel = $('#panel'); let kind = null, forced = null;
 const measure = () => { if (kind) { const r = panel.getBoundingClientRect(); const n = Math.max(panel.scrollHeight, r.height); run('overlay.size', { width: Math.ceil(r.width) + 32, height: Math.ceil(n) + 18 }); } };
 new ResizeObserver(measure).observe(panel);
@@ -23,10 +23,11 @@ const PANELS = {
     return h('form', { onsubmit: (e) => { e.preventDefault(); run('prompt.answer', promptId, { user: user.value, password: password.value }); } }, h('h2', {}, `Sign in to ${host}`), h('p', { class: 'muted' }, proxy ? 'Your network’s proxy is asking for this.' : realm ? `The site says: “${realm}”` : 'The site is asking for this.'),
       h('label', { class: 'stack' }, 'User name', user), h('label', { class: 'stack' }, 'Password', password), h('div', { class: 'actions' }, button('Cancel', () => run('prompt.answer', promptId, null)), button('Sign in', null, 'primary', 'submit')));
   },
-  bookmark({ bookmark: b, fresh, folders }) {
+  bookmark({ bookmark: b, fresh, folders, tags }) {
+    const labels = tagField(b.tags || '', tags);
     const title = h('input', { class: 'field', value: b.title }); const parent = h('select', { class: 'field' }, folders.map((f) => h('option', { value: String(f.id) }, `${'\u2003'.repeat(f.depth)}${f.title}`))); parent.value = String(b.parent); setTimeout(() => title.select(), 30);
-    return h('form', { onsubmit: (e) => { e.preventDefault(); guard((async () => { await run('bookmarks.update', b.id, { title: title.value.trim() || b.url }); if (Number(parent.value) !== b.parent) await run('bookmarks.move', b.id, Number(parent.value)); close(); })()); } },
-      h('h2', {}, fresh ? 'Bookmark added' : 'Edit bookmark'), h('p'), h('label', { class: 'stack' }, 'Name', title), h('label', { class: 'stack' }, 'Folder', parent), h('div', { class: 'actions' }, button('Remove', () => { run('bookmarks.remove', b.id); close(); }, 'danger left'), button('Done', null, 'primary', 'submit')));
+    return h('form', { onsubmit: (e) => { e.preventDefault(); guard((async () => { await run('bookmarks.update', b.id, { title: title.value.trim() || b.url, tags: labels.value() }); if (Number(parent.value) !== b.parent) await run('bookmarks.move', b.id, Number(parent.value)); close(); })()); } },
+      h('h2', {}, fresh ? 'Bookmark added' : 'Edit bookmark'), h('p'), h('label', { class: 'stack' }, 'Name', title), h('label', { class: 'stack' }, 'Folder', parent), labels.el, h('div', { class: 'actions' }, button('Remove', () => { run('bookmarks.remove', b.id); close(); }, 'danger left'), button('Done', null, 'primary', 'submit')));
   },
   site({ security, host, page, cert, host2, permissions, canClear }) {
     const text = { secure: ['Connection is encrypted', 'Others on your network can’t read or change what you send to this site.'], insecure: ['Connection isn’t encrypted', 'Anyone on the network between you and this site can read what you send. Don’t enter passwords or card numbers.'], internal: ['Part of the browser', 'This page comes from the browser itself, not the internet.'], none: ['No connection details', 'This page wasn’t loaded over the web.'],

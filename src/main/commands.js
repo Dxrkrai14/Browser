@@ -15,6 +15,7 @@ const { TOOLBAR } = require('../shared/defaults');
 const { OPTIONAL } = require('./menus');
 const { COLORS } = require('./tab-groups');
 const importer = require('./importer');
+const { KINDS } = require('../shared/file-kinds');
 const { generate, originOf: siteOrigin } = require('./passwords/vault');
 const { readLogins, writeLogins } = require('./passwords/csv');
 
@@ -24,6 +25,8 @@ const num = (v) => { if (!Number.isFinite(v)) throw new Error('Invalid number');
 const box = (a) => ({ x: num(a.x), y: num(a.y), width: a.width === undefined ? undefined : num(a.width), align: a.align === 'right' ? 'right' : 'left' });
 const icons = (c, rows) => rows.map((r) => ({ ...r, favicon: r.url ? c.profile.favicons.get(r.url) : '' }));
 const openable = (u) => { str(u); if (!/^(https?|file|ftp|chrome-extension):/i.test(u) && !PAGES.has(new URL(u).host)) throw new Error('That address can’t be opened from here'); return u; };
+
+const own = (c, fn) => { if (c.profile.private) throw new Error('Not available in a private window'); return fn(c.profile.widgets); };
 
 const COMMANDS = {
   // --- the window's shell
@@ -110,15 +113,18 @@ const COMMANDS = {
   'protection.exception': ['protection', (c, site, rule) => c.profile.rules.set(str(site), str(rule), null)],
   'protection.reset': ['protection', (c) => c.profile.stats.reset()],
   // --- downloads
-  'downloads.list': ['downloads overlay', (c) => c.profile.downloads.list()],
+  'downloads.list': ['downloads overlay', (c) => c.profile.downloads.list(c.page === 'downloads' ? 1000 : 200)],
   'downloads.act': ['downloads overlay', (c, id, action) => c.profile.downloads.act(int(id), str(action), c.window.win)],
   'downloads.clear': ['downloads', (c) => c.profile.downloads.clearList()],
   // --- bookmarks
   'bookmarks.tree': ['bookmarks overlay', (c) => c.profile.bookmarks.tree()],
   'bookmarks.children': ['bookmarks', (c, id) => icons(c, c.profile.bookmarks.children(int(id)))],
   'bookmarks.search': ['bookmarks', (c, q) => icons(c, c.profile.bookmarks.search(str(q).split(/\s+/).filter(Boolean)))],
-  'bookmarks.add': ['bookmarks', (c, b) => c.profile.bookmarks.add({ parent: int(b.parent), title: str(b.title), url: b.url == null ? null : str(b.url) })],
-  'bookmarks.update': ['bookmarks overlay', (c, id, b) => c.profile.bookmarks.update(int(id), { title: str(b.title), url: b.url === undefined ? undefined : str(b.url) })],
+  'bookmarks.add': ['bookmarks', (c, b) => c.profile.bookmarks.add({ parent: int(b.parent), title: str(b.title), url: b.url == null ? null : str(b.url), tags: str(b.tags || '') })],
+  'bookmarks.tags': ['bookmarks', (c) => c.profile.bookmarks.tags()],
+  'bookmarks.tagged': ['bookmarks', (c, tag) => icons(c, c.profile.bookmarks.tagged(str(tag)))],
+  'bookmarks.renameTag': ['bookmarks', (c, tag, next) => c.profile.bookmarks.renameTag(str(tag), str(next))],
+  'bookmarks.update': ['bookmarks overlay', (c, id, b) => c.profile.bookmarks.update(int(id), { title: str(b.title), url: b.url === undefined ? undefined : str(b.url), tags: b.tags === undefined ? undefined : str(b.tags) })],
   'bookmarks.move': ['bookmarks overlay', (c, id, parent, index) => c.profile.bookmarks.move(int(id), int(parent), index ?? Infinity)],
   'bookmarks.remove': ['bookmarks overlay', (c, id) => c.profile.bookmarks.remove(int(id))],
   'bookmarks.import': ['bookmarks settings', async (c) => {
@@ -140,11 +146,19 @@ const COMMANDS = {
   // --- new tab
   'newtab.load': ['newtab', (c) => {
     const s = c.profile.settings; const first = (list) => icons(c, list.filter((b) => b.url));
-    return { bookmarks: first(c.profile.bookmarks.children(1)).slice(0, 12), top: icons(c, c.profile.history.top(8)), show: s.get('newtab.show'), background: c.profile.private ? '' : c.browser.background() || s.get('newtab.background').replace('image', ''), private: c.profile.private };
+    return { bookmarks: first(c.profile.bookmarks.children(1)).slice(0, 12), top: icons(c, c.profile.history.top(8)), show: s.get('newtab.show'), background: c.profile.private ? '' : c.browser.background() || s.get('newtab.background').replace('image', ''), private: c.profile.private,
+      widgets: c.profile.private ? [] : s.get('newtab.widgets'), hours: s.get('clock.hours'), region: app.getSystemLocale(), unit: s.get('weather.unit'), place: !!s.get('weather.place') };
   }],
+  'newtab.customise': ['newtab', (c) => c.browser.openInternal(c.window, 'settings', '#newtab')],
+  // Widgets are never offered in private windows.
+  'widgets.kept': ['newtab', (c) => own(c, (w) => ({ notes: w.notes, todo: w.todo }))],
+  'widgets.notes': ['newtab', (c, t) => own(c, (w) => w.setNotes(str(t, 1e6)))],
+  'widgets.todo': ['newtab', (c, action, id, v) => own(c, (w) => ({ add: () => w.addTodo(str(v)), set: () => w.setTodo(int(id), { done: v.done, text: v.text === undefined ? undefined : str(v.text) }), remove: () => w.removeTodo(int(id)), clear: () => w.clearDone() })[str(action)]())],
+  'widgets.weather': ['newtab', (c) => own(c, (w) => w.weather())],
+  'weather.find': ['settings', (c, name) => c.profile.widgets.findPlace(str(name, 200))],
   'newtab.go': ['newtab', (c, text) => c.window.omnibox.submit(str(text))],
   // --- settings
-  'settings.load': ['settings', (c) => ({ values: c.profile.settings.all(), defaults: { engines: require('../shared/defaults').SETTINGS['search.engines'].default }, downloadsFolder: c.profile.downloads.folder(), permissions: c.profile.permissions.list(), permissionNames: Object.entries(LABELS).map(([id, label]) => ({ id, label })), version: app.getVersion(), engine: process.versions.chrome, isDefault: app.isDefaultProtocolClient('https'), profileFolder: c.profile.dir,
+  'settings.load': ['settings', (c) => ({ values: c.profile.settings.all(), defaults: { engines: require('../shared/defaults').SETTINGS['search.engines'].default }, downloadsFolder: c.profile.downloads.folder(), kinds: Object.entries(KINDS).map(([id, [label]]) => ({ id, label })), permissions: c.profile.permissions.list(), permissionNames: Object.entries(LABELS).map(([id, label]) => ({ id, label })), version: app.getVersion(), engine: process.versions.chrome, isDefault: app.isDefaultProtocolClient('https'), profileFolder: c.profile.dir,
     shortcuts: c.browser.actions.list(), presets: PRESETS, toolbar: TOOLBAR, menuItems: OPTIONAL, profiles: c.browser.profiles.view(), windows: process.platform === 'win32' })],
   'settings.set': ['settings', (c, key, value) => c.profile.settings.set(str(key), value)],
   'update.state': ['settings', (c) => c.browser.updater.state],
@@ -166,7 +180,7 @@ const COMMANDS = {
   'profile.open': ['settings', (c, id) => c.browser.profiles.open(str(id))],
   'profile.delete': ['settings', (c, id) => { c.browser.profiles.remove(str(id)); c.browser.refresh(); }],
   'settings.reset': ['settings', (c) => c.profile.settings.reset()],
-  'settings.pickFolder': ['settings', async (c) => { const { filePaths } = await dialog.showOpenDialog(c.window.win, { properties: ['openDirectory', 'createDirectory'], defaultPath: c.profile.downloads.folder() }); if (filePaths[0]) c.profile.settings.set('downloads.folder', filePaths[0]); }],
+  'settings.pickFolder': ['settings', async (c, kind) => { const { filePaths } = await dialog.showOpenDialog(c.window.win, { properties: ['openDirectory', 'createDirectory'], defaultPath: c.profile.downloads.folder() }); if (filePaths[0] && kind) c.profile.settings.set('downloads.folders', { ...c.profile.settings.get('downloads.folders'), [str(kind)]: filePaths[0] }); else if (filePaths[0]) c.profile.settings.set('downloads.folder', filePaths[0]); }],
   'settings.permission': ['settings', (c, origin, permission) => c.profile.permissions.set(str(origin), str(permission), null)],
   'settings.clearData': ['settings', (c, w) => c.profile.clearData({ from: w.hours ? Date.now() - num(w.hours) * 36e5 : 0, history: !!w.history, cookies: !!w.cookies, cache: !!w.cache, downloads: !!w.downloads, permissions: !!w.permissions })],
   'settings.page': ['settings', (c, page) => { if (['protection', 'passwords'].includes(page)) c.browser.openInternal(c.window, page); }],

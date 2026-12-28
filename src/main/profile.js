@@ -2,7 +2,7 @@
 // A profile owns everything about one user of the browser: cookies and cache (its own engine
 // session), history, bookmarks, permissions and settings. Nothing outside this object holds user data,
 // so running several profiles later means creating several of these.
-const { session, safeStorage } = require('electron');
+const { session, safeStorage, net } = require('electron');
 const path = require('node:path');
 const fs = require('node:fs');
 const { Settings } = require('./store/settings');
@@ -12,6 +12,7 @@ const { Bookmarks } = require('./store/bookmarks');
 const { SessionStore } = require('./store/session-store');
 const { Favicons } = require('./favicons');
 const { Permissions } = require('./permissions');
+const { Widgets } = require('./widgets');
 const { Downloads } = require('./downloads');
 const { serveInternalPages } = require('./internal-pages');
 const { Vault } = require('./passwords/vault');
@@ -43,7 +44,7 @@ class Profile {
   open(ses, tabOf) {
     this.session = ses; ses.setUserAgent(plainUserAgent()); ses.setSpellCheckerEnabled(this.settings.get('typing.spellcheck'));
     this.history = new History(this.db); this.stats = new BlockStats(this.db);
-    this.favicons = new Favicons(this.db, ses); this.permissions = new Permissions(this.db, ses, this.settings); this.downloads = new Downloads(this);
+    this.favicons = new Favicons(this.db, ses); this.permissions = new Permissions(this.db, ses, this.settings); this.downloads = new Downloads(this); this.widgets ??= new Widgets(this.db, this.settings, (url, o) => net.fetch(url, o));
     this.guard = new Guard({ session: ses, settings: this.settings, blocker: this.blocker, rules: this.rules, stats: this.stats, tabOf });
     serveInternalPages(ses); this.blocker.serve(ses);
   }

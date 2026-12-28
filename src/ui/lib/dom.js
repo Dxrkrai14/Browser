@@ -27,6 +27,12 @@ export function toast(text, bad = false) {
 }
 /** Run a command and show any failure where the person can see it. */
 export async function run(...args) { try { return await window.browser.run(...args); } catch (e) { toast(e.message, true); throw e; } }
+/** A box for tags, with the ones already in use underneath to click. */
+export function tagField(value, known = []) {
+  const input = h('input', { class: 'field', value: value.split(',').join(', '), placeholder: 'work, recipes', autocomplete: 'off', oninput: () => draw() }); const row = h('div', { class: 'tags' }); const now = () => input.value.split(',').map((t) => t.trim().toLowerCase()).filter(Boolean);
+  const draw = () => { const have = now(); row.replaceChildren(...known.slice(0, 16).map((t) => h('button', { type: 'button', class: 'tag', 'aria-pressed': String(have.includes(t)), onclick: () => { const v = now(); input.value = (v.includes(t) ? v.filter((x) => x !== t) : [...v, t]).join(', '); draw(); input.focus(); } }, t))); }; draw();
+  return { el: h('div', {}, h('label', { class: 'stack' }, 'Tags, separated by commas', input), row), value: () => input.value };
+}
 export function downloadRow(d, act, compact = false) {
   const live = ['active', 'paused', 'stalled'].includes(d.state);
   const left = d.speed > 0 && d.total ? Math.ceil((d.total - d.received) / d.speed) : 0;
@@ -34,7 +40,7 @@ export function downloadRow(d, act, compact = false) {
   const text = { active: `${size}, ${bytes(d.speed)}/s${left ? `, ${left > 90 ? `${Math.round(left / 60)} min` : `${left} s`} left` : ''}`, paused: `Paused at ${size}`, stalled: `Connection lost at ${size}`, completed: d.missing ? 'Moved or deleted' : bytes(d.received), cancelled: 'Cancelled', interrupted: 'Didn’t finish' }[d.state] || d.state;
   const bar = live ? h('progress', { 'aria-label': 'Progress' }) : null; if (bar && d.total) { bar.max = d.total; bar.value = d.received; }
   const b = (i, l, a) => iconButton(i, l, () => act(d.id, a)); const ok = d.state === 'completed' && !d.missing;
-  return h('li', { class: 'download' }, icon('file', 18),
+  return h('li', { class: 'download' }, icon({ documents: 'file-text', pictures: 'image', music: 'headphones', videos: 'film', archives: 'file-archive', programs: 'app-window' }[d.kind] || 'file', 18),
     h('div', { class: 'grow' }, ok ? h('button', { class: 'link name', type: 'button', onclick: () => act(d.id, 'open') }, d.name) : h('span', { class: 'name' }, d.name), h('span', { class: 'muted small' }, text), bar),
     live && d.state === 'active' && b('pause', 'Pause', 'pause'), live && d.state !== 'active' && b('play', 'Resume', 'resume'), live && b('x', 'Cancel', 'cancel'),
     ok && b('folder-open', 'Show in folder', 'show'), !live && !ok && b('rotate-cw', 'Download again', 'retry'), !live && !compact && b('x', 'Remove from list', 'forget'));

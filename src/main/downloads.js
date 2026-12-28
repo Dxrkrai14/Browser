@@ -3,6 +3,7 @@ const { EventEmitter } = require('node:events');
 const { app, dialog, shell, BrowserWindow } = require('electron');
 const path = require('node:path');
 const fs = require('node:fs');
+const { KINDS, kindOf } = require('../shared/file-kinds');
 
 // File types that run code when opened. Opening one always asks first.
 const RISKY = /\.(exe|msi|msix|appx|bat|cmd|com|scr|pif|ps1|vbs|vbe|js|jse|wsf|hta|jar|reg|lnk|url|cpl|dll|iso|img|vhd|vhdx|appinstaller|sh|run|deb|rpm|appimage|desktop)$/i;
@@ -15,20 +16,23 @@ class Downloads extends EventEmitter {
     profile.session.on('will-download', (_e, item, wc) => this.start(item, wc));
   }
   folder() { const f = this.profile.settings.get('downloads.folder'); return f && fs.existsSync(f) ? f : app.getPath('downloads'); }
-  freePath(name) {
+  /** Where a type of file goes: a folder chosen for it, a folder named after it, or the usual one. */
+  folderFor(kind) { const own = this.profile.settings.get('downloads.folders')[kind]; if (own && fs.existsSync(own)) return own; return this.profile.settings.get('downloads.sort') && kind !== 'other' ? path.join(this.folder(), KINDS[kind][0]) : this.folder(); }
+  freePath(name, type) {
     const safe = path.basename(name).replace(/[<>:"/\\|?*\u0000-\u001f\u202a-\u202e\u2066-\u2069]/g, '_').replace(/[. ]+$/, '') || 'download';
-    const { name: base, ext } = path.parse(safe); const taken = new Set([...this.live.values()].map((d) => d.path));
+    const { name: base, ext } = path.parse(safe); const folder = this.folderFor(kindOf(safe, type)); const taken = new Set([...this.live.values()].map((d) => d.path));
     for (let i = 0; ; i++) {
-      const p = path.join(this.folder(), i ? `${base} (${i})${ext}` : safe);
+      const p = path.join(folder, i ? `${base} (${i})${ext}` : safe);
       if (!taken.has(p) && !fs.existsSync(p)) return p;
     }
   }
   start(item, wc) {
-    let target = this.freePath(item.getFilename());
+    let target = this.freePath(item.getFilename(), item.getMimeType()); const folder = path.dirname(target); const fresh = !fs.existsSync(folder);
+    if (fresh) try { fs.mkdirSync(folder, { recursive: true }); } catch { /* the engine reports the write error */ }
     if (this.profile.settings.get('downloads.ask')) {
       const owner = wc && !wc.isDestroyed() ? BrowserWindow.fromWebContents(wc) : null;
       const picked = dialog.showSaveDialogSync(owner || BrowserWindow.getFocusedWindow() || undefined, { defaultPath: target });
-      if (!picked) { item.cancel(); return; }
+      if (!picked) { item.cancel(); if (fresh) try { fs.rmdirSync(folder); } catch { /* not empty, or never made */ } return; }
       target = picked;
     }
     try { fs.mkdirSync(path.dirname(target), { recursive: true }); } catch { /* the engine reports the write error */ }
@@ -48,7 +52,7 @@ class Downloads extends EventEmitter {
   changed() { this.emit('change'); }
   list(limit = 200) {
     return this.db.prepare('SELECT * FROM downloads ORDER BY id DESC LIMIT ?').all(limit).map((r) => {
-      const d = this.live.get(r.id); const out = { ...r, name: path.basename(r.path), speed: 0 };
+      const d = this.live.get(r.id); const out = { ...r, name: path.basename(r.path), kind: kindOf(path.basename(r.path)), speed: 0 };
       if (d) Object.assign(out, { state: d.item.isPaused() ? 'paused' : d.stalled ? 'stalled' : 'active', received: d.item.getReceivedBytes(), total: d.item.getTotalBytes(), speed: d.speed });
       else if (r.state === 'completed') out.missing = !fs.existsSync(r.path);
       return out;

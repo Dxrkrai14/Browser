@@ -23,6 +23,9 @@ const MIGRATIONS = [`
   CREATE TABLE blocked(day INTEGER NOT NULL, site TEXT NOT NULL, host TEXT NOT NULL, kind TEXT NOT NULL, n INTEGER NOT NULL, PRIMARY KEY(day,site,host,kind)) WITHOUT ROWID;
   CREATE TABLE blocked_totals(name TEXT PRIMARY KEY, n INTEGER NOT NULL);
   CREATE TABLE site_rules(site TEXT NOT NULL, name TEXT NOT NULL, value TEXT NOT NULL, PRIMARY KEY(site,name));
+`, `
+  ALTER TABLE bookmarks ADD COLUMN tags TEXT NOT NULL DEFAULT '';
+  CREATE TABLE kept(name TEXT PRIMARY KEY, data TEXT NOT NULL);
 `];
 
 function openDatabase(file) {

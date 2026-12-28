@@ -40,6 +40,7 @@ class Browser {
       this.refresh(); this.tell(['settings', 'newtab', 'protection'], 'settings');
     });
     nativeTheme.on('updated', () => this.windows.forEach((w) => w.themeChanged())); systemPreferences.on?.('accent-color-changed', () => this.restyle());
+    this.profile.widgets.on('change', () => this.tell(['newtab'], 'widgets'));
     bookmarks.on('change', () => { this.refresh(); this.tell(['bookmarks', 'newtab'], 'bookmarks'); });
     blocker.on('change', () => this.tell(['protection'], 'lists')); blocker.on('rebuilt', () => this.tell(['protection'], 'lists'));
     const { vault } = this.profile; vault.on('change', () => { this.windows.forEach((w) => w.tabs.forEach((t) => { if (t.login) t.login.list = vault.match(t.login.origin).map((e) => e.id); })); this.refresh(); this.tell(['passwords'], 'passwords'); });
@@ -177,7 +178,7 @@ class Browser {
   bookmarkPage(window, anchor = { x: window.win.getContentBounds().width - 60, y: 76, align: 'right' }) {
     const t = window.active; const { bookmarks } = this.profile; if (!t || !/^(https?|file):/.test(t.url)) return;
     let b = bookmarks.find(t.url); const fresh = !b; if (!b) b = bookmarks.add({ title: t.title || t.url, url: t.url });
-    window.showOverlay('bookmark', { bookmark: b, fresh, folders: folderList(bookmarks.tree()) }, anchor);
+    window.showOverlay('bookmark', { bookmark: b, fresh, folders: folderList(bookmarks.tree()), tags: bookmarks.tags().map((t) => t.tag) }, anchor);
   }
   downloadsPanel(window, anchor) { window.profile.downloads.unseen = false; window.showOverlay('downloads', window.profile.downloads.list(6), anchor); window.changed(); }
   shieldPanel(window, anchor) {

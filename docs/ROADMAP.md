@@ -22,7 +22,6 @@ Done: themes (built in, saved, imported, exported), colours for light and dark, 
 
 Known gaps in Stage 3:
 - The see-through frame, colour picker and separate taskbar buttons for profiles have not been seen running on Windows yet.
-- New tab widgets (clock, weather, notes, to-do) are in Stage 4.
 - Bookmarks can't yet be copied from one profile to another except by export and import.
 
 ## Stage 4: Advanced (in progress)
@@ -30,7 +29,9 @@ Done in 0.5.0: tab groups with names, colours and folding; pinned and locked tab
 
 Done in 0.6.0: password manager with saving, filling, strong password suggestions, a check for weak and reused passwords, an optional master password, and CSV import and export.
 
-Next: new tab widgets, download categories, bookmark tags, then extensions with a tested compatibility list.
+Done in 0.7.0: new tab widgets (clock, weather, to-do, notes), all off until chosen; downloads grouped by type, with an optional folder for each; bookmark tags, kept through import and export.
+
+Next: extensions with a tested compatibility list.
 
 Known gaps:
 - Passwords and cookies can't be read from other browsers, which encrypt them for themselves alone. Passwords come over through an exported CSV file.

@@ -94,3 +94,9 @@ Consequences for Stage 4:
 - **Filling.** The page's script reports that a login field was focused by a person. The offer is drawn in the browser's own panel, which pages can't read or draw on. The password is sent only after a pick, and only to the frame it was offered for, after its address is checked again. Frames from another site get nothing. Nothing is filled on page load.
 - **Saving.** What was typed is held in memory until the page moves on. If a login form is still showing, the login is assumed to have failed and nothing is asked.
 - **Limits.** Private windows can fill but never save. Copied passwords are cleared from the clipboard after 30 seconds, though Windows clipboard history, if turned on, may keep its own copy.
+
+## 9. Widgets, file types and tags
+- **Widgets** (`src/main/widgets.js`) are off until chosen and never appear in private windows. Notes and the to-do list are stored, unencrypted, in the profile's database. To-do changes are sent one at a time, so two open new tabs can't overwrite each other. Notes are saved as one text: if two tabs edit them at the same moment, the last one wins.
+- **Weather** comes from Open-Meteo (free for non-commercial use, data under CC BY 4.0, so its link must stay beside the report). Requests go out only with the widget on and a place chosen, carry a position rounded to about a kilometre and no cookies, and happen at most every half hour.
+- **File types** (`src/shared/file-kinds.js`) go by the name's last ending, so `invoice.pdf.exe` counts as a program.
+- **Tags** are stored on each bookmark in small letters, and written to the `TAGS` attribute that Firefox uses in exported files. `#tag` in the address bar or bookmark search finds that tag alone.
