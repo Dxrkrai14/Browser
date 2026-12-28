@@ -1,0 +1,85 @@
+# Architecture
+
+The browser is deliberately unbranded. Windows needs a program name, so it is installed as "Browser" (`src/shared/brand.js`, `package.json`, `build/installer.nsh`).
+
+## 1. Engine decision
+
+| Option | For | Against |
+|---|---|---|
+| **Electron 45 (Chromium 156), chosen** | Current Chromium with its sandbox; tabs, sessions, downloads and permissions are controllable from code; proprietary codecs included; one language throughout; realistic for one person to maintain | Extension support is partial; no Widevine DRM; security fixes arrive after Chrome's; about 310 MB installed |
+| CEF (C++) | Same engine, smaller overhead in the app layer | Far more code for the same result; its extension support is not better for this purpose |
+| WebView2 | Small download; Edge keeps it updated | Microsoft controls the engine, its data collection and its features; Windows only; less control over requests |
+| Fork of Chromium (what Brave, Vivaldi and Edge do) | The only route to complete Chrome Web Store compatibility | Tens of GB of source, hours per build, and merging every Chromium security release for ever. A team's job |
+| Fork of Firefox | Excellent extension and privacy base | Same maintenance burden; not the Chromium ecosystem |
+
+**What would change this decision:** if complete extension compatibility matters more than being able to maintain the browser alone, the answer is a Chromium fork. The interface (`src/ui`) and stores (`src/main/store`) are kept free of engine calls so they could be carried over.
+
+## 2. How it works
+
+```
+main process (src/main)            owns windows, profile, storage, every decision
+ ├─ shell page (src/ui/shell)      tabs, toolbar, address bar: one sandboxed page per window
+ ├─ overlay page                   suggestions, prompts, find: transparent layer above the website
+ └─ one WebContentsView per tab    websites and browser:// pages: each site in its own sandboxed process
+```
+
+- **Sleeping tabs.** A restored tab is only a title and a Back/Forward list until it is opened. Stage 4 suspension reuses this path (`Tab.snapshot` and `Tab.wake`).
+- **Layout.** The shell measures its own space and reports it (`inset`). Side tabs and movable toolbars therefore need only page layout work, not window code.
+- **Profile = one object, one folder.** `Profile` owns the engine session, database and settings. More profiles means more instances.
+- **Storage.** SQLite built into Electron, with numbered migrations; JSON written by swap so a crash can't leave half a file. The only packages that ship are the blocking engine and its domain list.
+
+## 3. Security rules
+
+1. Every page is sandboxed, with context isolation and no Node access. The sandbox is on in tests too.
+2. Websites get nothing from `bridge.js`. Internal pages get one function, and `commands.js` lists which page may call which command. The caller is identified by the engine.
+3. Websites can't navigate to, open or frame `browser://` pages.
+4. Permissions are refused unless the user allowed them (Electron's own default is to allow).
+5. Files that can run code ask before opening. `javascript:` can't be typed or bookmarked.
+6. Packaged builds verify their own code and can't be used as a general Node runtime (Electron fuses).
+
+## 4. Extensions: what was tested
+
+A real Manifest V3 extension was run on this engine with `electron-chrome-extensions` 4.10:
+
+| Works | Doesn't work |
+|---|---|
+| Service worker, content scripts, messaging, popup page, `storage`, `tabs`, `scripting`, `alarms` | `declarativeNetRequest` rules did not block; `contextMenus`, `identity`, `sidePanel`, `offscreen`, `commands` and `webRequest` were missing in the service worker |
+
+Consequences for Stage 4:
+
+- Extensions that mostly work on pages (dark mode, readers, page tools) are realistic. Each popular one will be tested and listed as working, partial or not working.
+- Extension **ad blockers will not work** through `declarativeNetRequest`. The built-in blocker works at the network layer and doesn't depend on it.
+- Extensions relying on side panels, Chrome sign-in or a companion desktop app should be expected to fail.
+- Plan: install from the Chrome Web Store with `electron-chrome-web-store`, show permissions before installing, fill in missing APIs in priority order (`contextMenus`, `commands`), and refuse clearly when an extension needs something missing.
+- Google may restrict the store for browsers other than Chrome. Loading an unpacked folder stays available as a fallback.
+
+## 5. Other limits
+
+- **DRM (Netflix, Disney+, Spotify web):** needs Google's Widevine. Stock Electron doesn't include it. The route is castLabs' Electron build plus their signing service, and each streaming service can still refuse. H.264, AAC, VP9 and AV1 playback work today.
+- **Security updates:** the engine is only as new as the last build. Before daily use the browser needs automatic updates and a habit of shipping each Electron security release quickly.
+- **Google sign-in** rejects browsers that claim to be Chrome and aren't. `privacy/identity.js` sends the engine's real user agent to `accounts.google.com` only. Google can change this at any time; its published position is that embedded browsers may be refused.
+- **Fingerprinting protection** can reduce tracking but never makes anyone anonymous.
+- **Cookies and cache** can't be cleared by date range, only completely or per site.
+- **Default browser:** Windows requires the user to choose it in Settings. The installer registers the browser so it is listed there.
+- **Unsigned installer:** Windows SmartScreen will warn until the installer is signed with a code-signing certificate.
+
+## 6. Blocking and privacy
+
+- `privacy/guard.js` is the only listener on each session's requests; blocking, cookies, HTTPS and headers are decided there. If it fails, the request goes through rather than breaking the page.
+- `privacy/blocker.js` holds one engine (`@ghostery/adblocker`) for all windows. Lists are compiled in a worker thread; a compiled copy ships with the app, so blocking works from the first page.
+- Lists describe what *other* sites load, so an ordinary rule never stops a page you open yourself. Only the harmful-site lists do.
+- Blocked scripts that pages depend on are replaced by harmless stand-ins from `browser-stub://`, whose address changes at every start so sites can't detect it.
+- Websites still get no access to the browser. The preload script asks two questions (`page-start`, `page-dom`) in an isolated world the page can't reach.
+- A private window is a `PrivateProfile`: in-memory database and session, sharing only settings, bookmarks and the blocking engine.
+- Per-site blocking counts are browsing data: cleared with history, never recorded from private windows. Totals name no sites.
+- Run `npm run lists` before a release to refresh the shipped lists.
+
+**Licences to settle before giving the browser to anyone else:** EasyList and EasyPrivacy (GPLv3 or CC BY-SA 3.0), uBlock filters and stand-in scripts (GPLv3), URLhaus (see its page), Ghostery engine (MPL 2.0). Personal use is unaffected.
+
+## 7. Customisation, profiles and updates
+
+- `shared/look.js` turns appearance settings into the CSS variables defined in `ui/lib/tokens.css`. A theme can only contain looks, never behaviour. CSS from an imported file is added only after a warning, and custom CSS never reaches the Settings page, so it can always be undone.
+- Shortcuts live in one table (`actions.js`); changes are stored as differences from it.
+- Each profile is a separate process with its own data folder (`profiles.js`). It costs more memory than sharing one process, but no code path can mix two profiles' data.
+- Updates come from this repository's GitHub releases over HTTPS and must match the published SHA-512 checksum. The checksum comes from the same place as the file, so the safety of updates rests on the GitHub account: keep two-factor authentication on. Code signing would add an independent check.
+- To release: raise `version` in `package.json`, commit, and push a tag such as `v0.4.1`. GitHub builds it on Windows, runs every test, installs and uninstalls it, and only then publishes.

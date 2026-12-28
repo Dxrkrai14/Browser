@@ -1,0 +1,102 @@
+{
+  "name": "browser",
+  "version": "0.4.0",
+  "description": "Web browser",
+  "main": "src/main/index.js",
+  "scripts": {
+    "start": "electron .",
+    "test:unit": "node --test \"tests/unit/*.test.js\"",
+    "test:e2e": "electron tests/e2e/run.js && electron tests/e2e/restore.js && electron tests/e2e/privacy.js && electron tests/e2e/update.js && electron tests/e2e/customise.js",
+    "test": "npm run test:unit && npm run test:e2e",
+    "icons": "node scripts/build-icons.js",
+    "dist": "node scripts/dist.js",
+    "lists": "node scripts/update-lists.js",
+    "licences": "node scripts/licences.js"
+  },
+  "author": "Browser",
+  "license": "GPL-3.0-only",
+  "devDependencies": {
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0",
+    "lucide-static": "^1.96.0"
+  },
+  "productName": "Browser",
+  "private": true,
+  "build": {
+    "appId": "browser.keel.desktop",
+    "productName": "Browser",
+    "copyright": "Copyright 2026",
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "files": [
+      "src/**/*",
+      "package.json",
+      "!**/*.{map,d.ts,md}",
+      "!node_modules/**/dist/esm/**",
+      "!node_modules/@ghostery/adblocker/dist/*.umd*",
+      "!node_modules/tldts-experimental/dist/{es6,types}/**",
+      "!node_modules/**/src/**"
+    ],
+    "asar": true,
+    "electronLanguages": [
+      "en-GB",
+      "en-US"
+    ],
+    "win": {
+      "target": [
+        "nsis"
+      ],
+      "icon": "build/icon.ico"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowElevation": false,
+      "allowToChangeInstallationDirectory": true,
+      "include": "build/installer.nsh",
+      "artifactName": "Browser-Setup-${version}.${ext}",
+      "shortcutName": "Browser",
+      "deleteAppDataOnUninstall": false
+    },
+    "electronFuses": {
+      "runAsNode": false,
+      "enableCookieEncryption": true,
+      "enableNodeOptionsEnvironmentVariable": false,
+      "enableNodeCliInspectArguments": false,
+      "enableEmbeddedAsarIntegrityValidation": true,
+      "onlyLoadAppFromAsar": true,
+      "grantFileProtocolExtraPrivileges": false
+    },
+    "publish": {
+      "provider": "github",
+      "owner": "Dxrkrai14",
+      "repo": "Browser"
+    },
+    "linux": {
+      "target": [
+        "dir"
+      ],
+      "icon": "build/icon.png"
+    },
+    "extraResources": [
+      {
+        "from": "build/licences.html",
+        "to": "licences.html"
+      }
+    ]
+  },
+  "dependencies": {
+    "@ghostery/adblocker": "^2.20.3",
+    "electron-updater": "^6.8.11",
+    "tldts-experimental": "^7.6.10"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Dxrkrai14/Browser.git"
+  },
+  "overrides": {
+    "semver": "^7.8.6"
+  }
+}

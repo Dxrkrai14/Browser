@@ -1,0 +1,32 @@
+# Roadmap
+
+## Stage 1: Core browser 
+Done: windows, tabs (reorder, duplicate, mute, reopen, move to a new window), address bar with local suggestions and completion, six search engines plus custom ones with shortcuts, navigation, find, zoom, print, save page, history, nested bookmarks with import and export, settings with search, light and dark, accent colour, tabs on top or down the side, new tab page, session restore, error and crash pages, permission prompts, downloads with pause and resume, per-site data clearing, Windows installer.
+
+Known gaps in Stage 1:
+- Closing a whole window doesn't trigger a page's "unsaved changes" question (closing a tab does).
+- Screen sharing, USB and serial devices are refused; there is no chooser yet.
+- Going Back counts as a visit in history.
+
+## Stage 2: Privacy
+Done: ad, tracker and harmful-site blocking with EasyList, EasyPrivacy, uBlock and URLhaus lists; optional and custom lists; own rules; hiding of advert spaces; per-site switches; counts and a statistics page; pop-up blocking; third-party cookie blocking; stored cookie viewer; tracking codes removed from links; HTTPS upgrades and encrypted-only mode; secure DNS; WebRTC address protection; fingerprint reduction; Global Privacy Control; private windows; clear on exit; permission defaults.
+
+Known gaps in Stage 2:
+- Rules that use procedural selectors (such as `:has-text()`) and rules that rewrite page HTML are skipped.
+- Fingerprint reduction doesn't reach web workers.
+- Requests from service workers are blocked only when the page they belong to can be determined.
+- No element picker yet: hiding something by hand means writing a rule.
+
+## Stage 3: Customisation (this version, 0.4.0)
+Done: themes (built in, saved, imported, exported), colours for light and dark, corners, spacing, text size, font, custom CSS, see-through frame on Windows 11, toolbar order and buttons, sidebar width, status bar, link preview, right-click menu choices, new tab colour or picture, editable shortcuts, mouse gestures, separate profiles, settings backup and restore. Automatic updates were moved up from Stage 5.
+
+Known gaps in Stage 3:
+- The see-through frame, colour picker and separate taskbar buttons for profiles have not been seen running on Windows yet.
+- New tab widgets (clock, weather, notes, to-do) are in Stage 4.
+- Bookmarks can't yet be copied from one profile to another except by export and import.
+
+## Stage 4: Advanced
+Extensions with a tested compatibility list, tab groups, pinned and locked tabs, tab search, suspension, new tab widgets, download categories, tags for bookmarks, import from Chrome, Edge and Firefox, configuration backup, passwords.
+
+## Stage 5: Polish
+Code signing, performance dashboard, accessibility pass, security review, reader mode, screenshots, split view, picture-in-picture, final testing on Windows 10 and 11.

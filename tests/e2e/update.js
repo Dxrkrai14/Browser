@@ -1,0 +1,20 @@
+'use strict';
+// The real download code against a local server: finds a new version, checks it, refuses a tampered one.
+const { app } = require('electron'); const http = require('node:http'); const fs = require('node:fs'); const os = require('node:os'); const path = require('node:path'); const crypto = require('node:crypto'); const assert = require('node:assert/strict');
+app.getVersion = () => require('../../package.json').version;
+const data = (process.env.BROWSER_DATA = fs.mkdtempSync(path.join(os.tmpdir(), 'browser-update-'))); const running = require('../../src/main/index.js'); const { Updater } = require('../../src/main/updater'); const { NsisUpdater } = require('electron-updater');
+const wait = (ms) => new Promise((r) => setTimeout(r, ms)); const until = async (f, w) => { for (let i = 0; i < 250; i++) { if (await f()) return; await wait(40); } throw new Error(`Timed out: ${w}`); };
+app.whenReady().then(async () => {
+  const good = crypto.randomBytes(300000); let sent = good, version = '99.0.0', asked = [];
+  http.createServer((q, r) => { asked.push(q.url); if (/^\/latest(-\w+)?\.yml/.test(q.url)) return r.end(`version: ${version}\nfiles:\n  - url: Setup.exe\n    sha512: ${crypto.createHash('sha512').update(good).digest('base64')}\n    size: ${good.length}\npath: Setup.exe\nsha512: ${crypto.createHash('sha512').update(good).digest('base64')}\nreleaseDate: '2026-12-28T00:00:00.000Z'\n`); if (q.url.startsWith('/Setup.exe') && !q.url.includes('blockmap')) return r.end(sent); r.statusCode = 404; r.end(); }).listen(8790);
+  await until(() => running.browser?.windows[0], 'window'); const b = running.browser; const w = b.windows[0]; await w.ready; assert.equal(b.updater.state.status, 'unavailable', 'off when run from source');
+  const config = path.join(data, 'app-update.yml'); let n = 0; const make = () => { fs.writeFileSync(config, `provider: generic\nurl: http://localhost:8790\nupdaterCacheDirName: browser-test-${process.pid}-${n++}\n`); const u = new NsisUpdater(); u.updateConfigPath = config; u.forceDevUpdateConfig = true; u.disableDifferentialDownload = true; u.quitAndInstall = () => {}; Object.defineProperty(u, 'autoInstallOnAppQuit', { get: () => false, set() {} }); return u; };
+  const fresh = () => { const u = new Updater(b.profile.settings, make); u.auto = () => null; return u; };
+  let u = fresh(); await u.check(); await until(() => u.state.status === 'ready', `ready, is ${JSON.stringify(u.state)}`); assert.equal(u.state.version, '99.0.0'); console.log('ok   new version found, downloaded and verified');
+  b.updater = u; w.changed(); await until(() => w.win.webContents.executeJavaScript('!document.querySelector("#update").hidden'), 'button'); if (process.env.SHOTS) { b.openInternal(w, 'settings', '#about'); await wait(900); require('node:child_process').execFileSync('import', ['-window', 'root', path.join(process.env.SHOTS, '30-update.png')]); }
+  let installed = null; u.engine.quitAndInstall = (...a) => { installed = a; }; b.installUpdate(); assert.deepEqual(installed, [true, true]); assert.ok(fs.existsSync(path.join(dir(data), 'session.json.return'))); assert.ok(JSON.parse(fs.readFileSync(path.join(dir(data), 'session.json'))).windows.length); console.log('ok   restart saves the tabs and asks for them back');
+  sent = Buffer.from(good); sent[1000] ^= 1; u = fresh(); await u.check(); await until(() => u.state.status === 'failed', `refused, is ${JSON.stringify(u.state)}`); assert.match(u.state.problem, /damaged or altered/); console.log('ok   tampered download refused');
+  version = '0.0.1'; sent = good; u = fresh(); await u.check(); await until(() => u.state.status === 'current', `current, is ${JSON.stringify(u.state)}`); console.log('ok   older version ignored');
+  asked = []; b.profile.settings.set('updates.auto', false); const off = new Updater(b.profile.settings, make); off.auto(); await wait(200); assert.equal(asked.length, 0); console.log('ok   no contact when turned off'); process.exit(0);
+}).catch((e) => { console.log('FAIL update', e.stack); process.exit(1); });
+const dir = (d) => path.join(d, 'Profiles/Default');

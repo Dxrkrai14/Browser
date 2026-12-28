@@ -1,0 +1,15 @@
+html, body { background: transparent; overflow: hidden; }
+body { padding: 0 16px 16px; font-size: calc(13.5px * var(--scale)); }
+#panel { width: max-content; max-height: calc(100vh - 16px); overflow: auto; background: var(--raised); border: 1px solid var(--line); border-radius: 9px; box-shadow: 0 6px 14px light-dark(rgb(0 0 0 / .14), rgb(0 0 0 / .5)); }
+#panel.pad { padding: 16px; width: 340px; } h2 { margin: 0 0 4px; font-size: calc(15.5px * var(--scale)); font-weight: 600; overflow-wrap: anywhere; } p { margin: 0 0 14px; overflow-wrap: anywhere; }
+.row { display: flex; align-items: center; gap: 10px; height: 36px; padding: 0 12px; cursor: default; white-space: nowrap; }
+.row:first-child { margin-top: 5px; } .row:last-child { margin-bottom: 5px; } .row:hover { background: var(--hover); } .row[aria-selected=true] { background: var(--press); }
+.row .title { overflow: hidden; text-overflow: ellipsis; flex: 0 1 auto; min-width: 60px; font-weight: 500; } .row .detail { overflow: hidden; text-overflow: ellipsis; flex: 1 1 0; min-width: 0; color: var(--muted); }
+.actions { display: flex; gap: 8px; justify-content: flex-end; margin-top: 14px; } .actions .left { margin-right: auto; }
+label.stack { display: block; margin-bottom: 10px; color: var(--muted); font-size: calc(12.5px * var(--scale)); } label.stack .field { display: block; width: 100%; margin-top: 3px; color: var(--ink); font-size: calc(14px * var(--scale)); }
+label.check { display: flex; gap: 8px; align-items: center; } input[type=checkbox] { accent-color: var(--accent); width: 16px; height: 16px; margin: 0; }
+.asks { margin: 8px 0 14px; } .asks li { display: flex; gap: 10px; align-items: center; padding: 4px 0; }
+.perm { display: flex; justify-content: space-between; align-items: center; padding: 5px 0; } .perm select { height: 28px; }
+#panel.find { display: flex; align-items: center; gap: 2px; padding: 5px; } .find input { width: 220px; border: 0; background: none; padding: 0 8px; height: 30px; outline: 0; user-select: text; } .find output { min-width: 56px; text-align: right; padding-right: 6px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.flip { display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 9px 0; border-top: 1px solid var(--line); } .flip strong, .flip .small { display: block; font-weight: 500; } .flip .small { font-weight: 400; }
+.hosts { margin: 0 0 12px; } .hosts li { display: flex; justify-content: space-between; gap: 12px; padding: 2px 0; } .hosts li span:first-child, .cut { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; } .popups { padding: 9px 0; border-top: 1px solid var(--line); } .popups .button { height: 28px; }

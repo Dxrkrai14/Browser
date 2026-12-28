@@ -1,0 +1,61 @@
+import { $, h, icon, favicon, iconButton, downloadRow } from '/lib/dom.js';
+const { run, on } = window.browser; const panel = $('#panel'); let kind = null, forced = null;
+const measure = () => { if (kind) { const r = panel.getBoundingClientRect(); const n = Math.max(panel.scrollHeight, r.height); run('overlay.size', { width: Math.ceil(r.width) + 32, height: Math.ceil(n) + 18 }); } };
+new ResizeObserver(measure).observe(panel);
+const close = () => run('overlay.close'); const button = (t, onclick, cls = '', type = 'button') => h('button', { class: `button ${cls}`, type, onclick }, t);
+const guard = (p) => p.catch((e) => { panel.querySelector('.error')?.remove(); panel.append(h('p', { class: 'error', role: 'alert' }, e.message)); });
+const TYPE = { search: 'search', go: 'globe', history: 'clock', bookmark: 'star', tab: 'panel-top' };
+const ASK = { camera: 'camera', microphone: 'mic', geolocation: 'map-pin', notifications: 'bell', 'clipboard-read': 'clipboard' };
+
+const PANELS = {
+  suggest({ rows, selected }) {
+    panel.setAttribute('role', 'listbox');
+    return rows.map((r, i) => h('div', { class: 'row', role: 'option', 'aria-selected': String(i === selected), onpointerdown: (e) => { if (e.button < 2) { e.preventDefault(); run('omnibox.pick', i, { newTab: e.ctrlKey || e.button === 1 }); } } },
+      ['search', 'tab'].includes(r.type) || !r.favicon ? h('span', { class: 'favicon' }, icon(TYPE[r.type], 15)) : favicon(r.favicon), h('span', { class: 'title' }, r.title), h('span', { class: 'detail' }, r.detail)));
+  },
+  permission({ promptId, origin, names, labels }) {
+    const box = h('input', { type: 'checkbox', checked: true }); const answer = (allow) => run('prompt.answer', promptId, { allow, remember: names.length > 0 && box.checked });
+    let host = origin; try { host = new URL(origin).host; } catch { /* already words */ }
+    return [h('h2', {}, host), h('span', { class: 'muted' }, 'wants to'), h('ul', { class: 'asks' }, labels.map((l, i) => h('li', {}, icon(ASK[names[i]] || 'external-link', 18), l))), names.length ? h('label', { class: 'check' }, box, 'Remember for this site') : null, h('div', { class: 'actions' }, button('Don’t allow', () => answer(false)), button('Allow', () => answer(true), 'primary'))];
+  },
+  login({ promptId, host, realm, proxy }) {
+    const user = h('input', { class: 'field', autocomplete: 'off' }), password = h('input', { class: 'field', type: 'password' }); setTimeout(() => user.focus(), 30);
+    return h('form', { onsubmit: (e) => { e.preventDefault(); run('prompt.answer', promptId, { user: user.value, password: password.value }); } }, h('h2', {}, `Sign in to ${host}`), h('p', { class: 'muted' }, proxy ? 'Your network’s proxy is asking for this.' : realm ? `The site says: “${realm}”` : 'The site is asking for this.'),
+      h('label', { class: 'stack' }, 'User name', user), h('label', { class: 'stack' }, 'Password', password), h('div', { class: 'actions' }, button('Cancel', () => run('prompt.answer', promptId, null)), button('Sign in', null, 'primary', 'submit')));
+  },
+  bookmark({ bookmark: b, fresh, folders }) {
+    const title = h('input', { class: 'field', value: b.title }); const parent = h('select', { class: 'field' }, folders.map((f) => h('option', { value: String(f.id) }, `${'\u2003'.repeat(f.depth)}${f.title}`))); parent.value = String(b.parent); setTimeout(() => title.select(), 30);
+    return h('form', { onsubmit: (e) => { e.preventDefault(); guard((async () => { await run('bookmarks.update', b.id, { title: title.value.trim() || b.url }); if (Number(parent.value) !== b.parent) await run('bookmarks.move', b.id, Number(parent.value)); close(); })()); } },
+      h('h2', {}, fresh ? 'Bookmark added' : 'Edit bookmark'), h('p'), h('label', { class: 'stack' }, 'Name', title), h('label', { class: 'stack' }, 'Folder', parent), h('div', { class: 'actions' }, button('Remove', () => { run('bookmarks.remove', b.id); close(); }, 'danger left'), button('Done', null, 'primary', 'submit')));
+  },
+  site({ security, host, page, cert, host2, permissions, canClear }) {
+    const text = { secure: ['Connection is encrypted', 'Others on your network can’t read or change what you send to this site.'], insecure: ['Connection isn’t encrypted', 'Anyone on the network between you and this site can read what you send. Don’t enter passwords or card numbers.'], internal: ['Part of the browser', 'This page comes from the browser itself, not the internet.'], none: ['No connection details', 'This page wasn’t loaded over the web.'],
+      harmful: ['Blocked: harmful site', `${host2} is on a list of sites that spread malware or scams.`], nohttps: ['No secure version', `${host2} can only be opened without encryption. Don’t enter passwords or card numbers there.`],
+      broken: ['Certificate can’t be trusted', `${cert?.host} sent a certificate from “${cert?.issuer || 'an unknown issuer'}” (${cert?.error}).`] }[security];
+    return [h('h2', {}, host || 'This page'), h('p', {}, h('strong', {}, text[0]), h('br'), h('span', { class: 'muted' }, text[1])), ...permissions.map((p) => { const s = h('select', { class: 'field', 'aria-label': p.label, onchange: () => run('site.permission', p.name, { allow: true, block: false, ask: null }[s.value]) }, h('option', { value: 'allow' }, 'Allow'), h('option', { value: 'block' }, 'Block'), h('option', { value: 'ask' }, 'Ask')); s.value = p.allow ? 'allow' : 'block'; return h('div', { class: 'perm' }, h('span', {}, p.label[0].toUpperCase() + p.label.slice(1)), s); }),
+      h('div', { class: 'actions' }, canClear && !['broken', 'harmful', 'nohttps'].includes(security) ? button('Clear cookies and site data', () => guard(run('site.clear'))) : null, security === 'broken' ? button('Open anyway until I quit', () => run('site.trust'), 'danger') : null, ['harmful', 'nohttps'].includes(security) ? button('Open anyway', () => run('site.openAnyway'), 'danger') : null)];
+  },
+  shield({ site, everywhere, on, third, cookies, count, hosts, popups, popupsAllowed }) {
+    const flip = (label, note, value, rule) => { const c = h('input', { type: 'checkbox', checked: value, onchange: () => guard(run('shield.set', rule, c.checked)) }); return h('label', { class: 'flip' }, h('span', {}, h('strong', {}, label), h('span', { class: 'muted small' }, note)), c); };
+    return [h('h2', {}, site), h('p', { class: 'muted' }, !everywhere ? 'Blocking is turned off for every site in Settings.' : on ? `${count} ${count === 1 ? 'request' : 'requests'} blocked on this page` : 'Blocking is off for this site'),
+      hosts.length ? h('ul', { class: 'hosts' }, hosts.map(([name, n]) => h('li', {}, h('span', {}, name), h('span', { class: 'muted' }, n)))) : null,
+      popups.length ? h('div', { class: 'popups' }, h('strong', {}, 'Pop-ups held back'), popups.slice(-4).map((u, i) => h('div', { class: 'perm' }, h('span', { class: 'cut', title: u }, u.replace(/^https?:\/\//, '')), button('Open', () => run('shield.popup', Math.max(0, popups.length - 4) + i))))) : null,
+      everywhere ? flip('Block ads and trackers', 'Turn off if this site doesn’t work', on, 'blocking') : null, third ? flip('Allow third-party cookies', 'Some sign-in and payment steps need them', cookies, 'cookies') : null, flip('Allow pop-ups', 'On this site only', popupsAllowed, 'popups'),
+      h('div', { class: 'actions' }, button('Blocking details', () => run('action', 'protection')))];
+  },
+  find() {
+    panel.className = 'find'; const count = h('output'); let last = '';
+    const go = (o) => { run('find.query', field.value, o); if (!field.value) count.textContent = ''; last = field.value; };
+    const field = h('input', { 'aria-label': 'Find in page', placeholder: 'Find in page', oninput: () => go({}), onkeydown: (e) => { if (e.key === 'Enter') { e.preventDefault(); go({ next: field.value === last, back: e.shiftKey }); } } }); setTimeout(() => field.focus(), 30);
+    return [field, count, iconButton('chevron-up', 'Previous', () => go({ next: true, back: true })), iconButton('chevron-down', 'Next', () => go({ next: true })), iconButton('x', 'Close', close)];
+  },
+  downloads(list) {
+    const act = (id, a) => guard(run('downloads.act', id, a)); return [h('h2', {}, 'Downloads'), list.length ? h('ul', {}, list.map((d) => downloadRow(d, act, true))) : h('p', { class: 'muted' }, 'Files you download will appear here.'), h('div', { class: 'actions' }, button('Show all downloads', () => { run('action', 'downloads'); }))];
+  },
+};
+function show({ kind: k, data, width }) { kind = k; forced = width; panel.className = 'pad'; if (k === 'suggest') panel.className = ''; panel.removeAttribute('role'); panel.style.width = forced ? `${forced}px` : ''; panel.replaceChildren(...[PANELS[k](data)].flat().filter(Boolean)); panel.hidden = false; panel.scrollTop = 0; requestAnimationFrame(measure); measure(); }
+on('show', show); on('hide', () => { kind = null; panel.hidden = true; panel.replaceChildren(); });
+on('select', (i) => [...panel.children].forEach((r, n) => r.setAttribute('aria-selected', String(n === i))));
+on('find-result', ({ at, of }) => { const o = $('output'); if (o) o.textContent = of ? `${at} of ${of}` : 'No match'; });
+on('downloads', async () => { if (kind === 'downloads') { const list = (await run('downloads.list')).slice(0, 6); if (kind === 'downloads') { panel.replaceChildren(...PANELS.downloads(list)); } } });
+addEventListener('keydown', (e) => { if (e.key === 'Escape' && !['permission', 'login'].includes(kind)) close(); });
