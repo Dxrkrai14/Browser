@@ -49,6 +49,10 @@ async function go(newTab) {
 // ---- tabs
 const tabEls = new Map(); let shownId = null;
 tabsEl.addEventListener('wheel', (e) => { if (!state.side) tabsEl.scrollLeft += e.deltaY || e.deltaX; }, { passive: true });
+/** Where a tab or group tag sits in the strip, ignoring any drag. Screen positions (getBoundingClientRect) can be a
+ *  few mouse moves old while something is being dragged, so a drop is worked out from this plus how far the mouse went. */
+const middle = (el) => (state.side ? el.offsetTop + el.offsetHeight / 2 : el.offsetLeft + el.offsetWidth / 2);
+const start = (el) => (state.side ? el.offsetTop : el.offsetLeft);
 /** Follow the mouse until the button is let go, wherever it is. Element capture alone isn't enough: it's lost if the page takes focus. */
 function track(el, e, follow, end) {
   const stop = new AbortController(); const on = (type, fn) => addEventListener(type, (x) => { if (x.pointerId === e.pointerId) fn(x); }, { capture: true, signal: stop.signal }); const finish = (x, cancelled) => { stop.abort(); end(x, cancelled); };
@@ -63,22 +67,22 @@ function makeTab(id) {
   el.addEventListener('mousedown', (e) => { if (e.button === 1) e.preventDefault(); });
   el.addEventListener('pointerdown', (e) => { if (e.button !== 0 || e.target.closest('button')) return; run('tab.activate', id); drag = { id, el, at: state.side ? e.clientY : e.clientX, moved: false }; track(el, e, follow, (_x, cancelled) => { if (!cancelled) drop(); else if (drag?.el === el) { drag = null; el.classList.remove('dragging'); el.style.translate = ''; } }); });
   const follow = (e) => {
-    if (drag?.el !== el) return; const d = (state.side ? e.clientY : e.clientX) - drag.at; if (!drag.moved && Math.abs(d) < 6) return; drag.moved = true; el.classList.add('dragging'); el.style.translate = state.side ? `0 ${d}px` : `${d}px`;
+    if (drag?.el !== el) return; const d = (state.side ? e.clientY : e.clientX) - drag.at; if (!drag.moved && Math.abs(d) < 6) return; drag.moved = true; drag.by = d; el.classList.add('dragging'); el.style.translate = state.side ? `0 ${d}px` : `${d}px`;
   };
   const drop = () => {
-    if (drag?.el !== el) return; const { moved } = drag; drag = null; el.classList.remove('dragging');
-    if (moved) { const middle = (x) => { const r = x.getBoundingClientRect(); return state.side ? r.top + r.height / 2 : r.left + r.width / 2; }; const c = middle(el); el.style.translate = ''; const to = [...tabsEl.querySelectorAll('.tab')].filter((x) => x !== el && middle(x.hidden ? chips.get(x.dataset.group).el : x) < c).length; run('tab.move', id, to); }
+    if (drag?.el !== el) return; const { moved, by } = drag; drag = null; el.classList.remove('dragging');
+    if (moved) { const c = middle(el) + by; el.style.translate = ''; const to = [...tabsEl.querySelectorAll('.tab')].filter((x) => x !== el && middle(x.hidden ? chips.get(x.dataset.group).el : x) < c).length; run('tab.move', id, to); }
   };
   return { el, lead, title, sound, close, key: '' };
 }
 // A group's name tag: click to fold it, right-click to edit, drag to move the whole group.
 const chips = new Map();
 function makeChip(id) {
-  const name = h('span'); const el = h('div', { class: 'chip', role: 'button', tabindex: '-1', oncontextmenu: (e) => { e.preventDefault(); editGroup(id); } }, name); let at = null, moved = false; const pos = (e) => (state.side ? e.clientY : e.clientX);
+  const name = h('span'); const el = h('div', { class: 'chip', role: 'button', tabindex: '-1', oncontextmenu: (e) => { e.preventDefault(); editGroup(id); } }, name); let at = null, moved = false, by = 0; const pos = (e) => (state.side ? e.clientY : e.clientX);
   el.addEventListener('pointerdown', (e) => { if (e.button === 0) { at = pos(e); moved = false; track(el, e, follow, end); } });
-  const follow = (e) => { if (at === null) return; const d = pos(e) - at; if (!moved && Math.abs(d) < 6) return; moved = true; for (const x of [el, ...tabsEl.querySelectorAll(`.tab[data-group="${id}"]`)]) { x.style.translate = state.side ? `0 ${d}px` : `${d}px`; x.classList.add('dragging'); } };
-  const end = (e, cancel) => { if (at === null) return; at = null; const r = el.getBoundingClientRect(); const c = state.side ? r.top : r.left; for (const x of [el, ...tabsEl.querySelectorAll(`.tab[data-group="${id}"]`)]) { x.style.translate = ''; x.classList.remove('dragging'); } if (cancel) return; const g = state.groups.find((x) => x.id === id); if (!moved) { run('group.collapse', id, !g.collapsed); return; }
-    const mid = (x) => { const b = (x.hidden ? chips.get(x.dataset.group).el : x).getBoundingClientRect(); return state.side ? b.top + b.height / 2 : b.left + b.width / 2; }; run('group.move', id, [...tabsEl.querySelectorAll('.tab')].filter((x) => x.dataset.group !== id && mid(x) < c).length); };
+  const follow = (e) => { if (at === null) return; const d = pos(e) - at; if (!moved && Math.abs(d) < 6) return; moved = true; by = d; for (const x of [el, ...tabsEl.querySelectorAll(`.tab[data-group="${id}"]`)]) { x.style.translate = state.side ? `0 ${d}px` : `${d}px`; x.classList.add('dragging'); } };
+  const end = (e, cancel) => { if (at === null) return; at = null; const c = start(el) + by; for (const x of [el, ...tabsEl.querySelectorAll(`.tab[data-group="${id}"]`)]) { x.style.translate = ''; x.classList.remove('dragging'); } if (cancel) return; const g = state.groups.find((x) => x.id === id); if (!moved) { run('group.collapse', id, !g.collapsed); return; }
+    run('group.move', id, [...tabsEl.querySelectorAll('.tab')].filter((x) => x.dataset.group !== id && middle(x.hidden ? chips.get(x.dataset.group).el : x) < c).length); };
   return { el, name };
 }
 function editGroup(id) { const c = chips.get(id); if (c) run('panel.group', id, below(c.el, 'left')); }
