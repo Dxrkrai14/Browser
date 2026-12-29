@@ -1,14 +1,14 @@
 'use strict';
 // Installs, loads and updates extensions, and carries messages between them and the browser. They belong to the
 // normal profile only: the engine can't run them in private windows.
-const { ipcMain, Menu, nativeImage, net, app } = require('electron'); const path = require('node:path'); const fs = require('node:fs'); const { EventEmitter } = require('node:events');
-const { openCrx, unpack, translate, idOfKey, parseManifest } = require('./crx'); const store = require('./store'); const { describe, lacking, wantsMore } = require('./describe'); const { matches } = require('./match'); const { Api, CALLS, cookieOut, cookieUrl, downloadOut, frameOut } = require('./api'); const { Rules } = require('./rules'); const { Popup } = require('./popup'); const { readJson, writeJson } = require('../store/json-file');
+const { ipcMain, Menu, nativeImage, net, app, dialog } = require('electron'); const path = require('node:path'); const fs = require('node:fs'); const { EventEmitter } = require('node:events');
+const { openCrx, unpack, translate, idOfKey, parseManifest } = require('./crx'); const store = require('./store'); const { describe, lacking, wantsMore } = require('./describe'); const { matches } = require('./match'); const { Api, CALLS, cookieOut, cookieUrl, downloadOut, frameOut } = require('./api'); const { Capture } = require('./capture'); const { Rules } = require('./rules'); const { Popup } = require('./popup'); const { readJson, writeJson } = require('../store/json-file');
 const DAY = 24 * 36e5; const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
 class Extensions extends EventEmitter {
   constructor(browser) {
     super(); this.browser = browser; this.profile = browser.profile; this.home = path.join(this.profile.dir, 'Extensions'); this.file = path.join(this.home, 'extensions.json'); this.fetch = (u, o) => net.fetch(u, o);
-    const saved = readJson(this.file, {}); this.list = Array.isArray(saved.list) ? saved.list : []; this.menuItems = saved.menus || {}; this.gone = saved.gone || []; this.checked = saved.checked || 0; this.actions = new Map(); this.heard = new Map(); this.frames = new Map(); this.errors = new Map(); this.busy = new Set(); this.icons = new Map(); this.popup = null; this.seen = null; this.api = new Api(this); this.menus = new ExtensionMenus(this); this.rules = new Rules(this); this.profile.guard.extra = this.rules; this.engine = this.profile.session.extensions; this.workers = new WeakSet();
+    const saved = readJson(this.file, {}); this.list = Array.isArray(saved.list) ? saved.list : []; this.menuItems = saved.menus || {}; this.gone = saved.gone || []; this.checked = saved.checked || 0; this.actions = new Map(); this.heard = new Map(); this.frames = new Map(); this.errors = new Map(); this.busy = new Set(); this.icons = new Map(); this.popup = null; this.seen = null; this.api = new Api(this); this.menus = new ExtensionMenus(this); this.capture = new Capture(this); this.profile.permissions.mayCapture = (wc, who) => this.capture.allows(wc, who); this.rules = new Rules(this); this.profile.guard.extra = this.rules; this.engine = this.profile.session.extensions; this.workers = new WeakSet();
     this.list = this.list.filter((e) => { try { e.dir = e.source === 'folder' ? e.dir : path.join(this.home, e.id, e.version); e.manifest = this.original(e); return true; } catch (x) { console.error(`Extension ${e.name} can’t be read:`, x.message); return false; } });
   }
   /** The manifest as its developer wrote it. The copy the engine reads may also hold permissions granted later. */
@@ -19,6 +19,7 @@ class Extensions extends EventEmitter {
 
   // ---- starting
   async start() {
+    this.addListener('change', () => this.tellStore());
     const { session } = this.profile; 
     const answer = async (who, name, json) => { try { const run = Object.hasOwn(CALLS, name) && CALLS[name]; if (!who || !run) throw new Error('Not available'); const value = await run(this.api, who, ...JSON.parse(json)); return JSON.stringify({ value: value ?? null }); } catch (e) { return JSON.stringify({ error: e.message }); } };
     ipcMain.handle('extension', (e, name, json) => answer(this.caller(e), name, json));
@@ -35,7 +36,7 @@ class Extensions extends EventEmitter {
   }
   on(id) { return !!this.get(id)?.on && !!this.engine.getExtension(id); }
   /** Who a call comes from, judged by the engine's own record of the frame, never by what the call says. */
-  caller(event) { const f = event.senderFrame; if (!f || event.sender.session !== this.profile.session) return null; const id = /^chrome-extension:\/\/([a-p]{32})\//.exec(f.url)?.[1]; if (!id || f.origin !== `chrome-extension://${id}` || !this.on(id)) return null; return { id, tab: this.browser.tabOf(event.sender.id), window: this.popup?.wc === event.sender ? this.popup.window : null }; }
+  caller(event) { const f = event.senderFrame; if (!f || event.sender.session !== this.profile.session) return null; const id = /^chrome-extension:\/\/([a-p]{32})\//.exec(f.url)?.[1]; if (!id || f.origin !== `chrome-extension://${id}` || !this.on(id)) return null; return { id, frame: f, tab: this.browser.tabOf(event.sender.id), window: this.popup?.wc === event.sender ? this.popup.window : null }; }
   problem(id, message) { if (!this.get(id)) return; const list = this.errors.get(id) || []; const m = String(message).slice(0, 500); if (!list.includes(m)) list.push(m); this.errors.set(id, list.slice(-20)); this.emit('change'); }
 
   /** @param why 'startup', 'install', 'update' or nothing @param from the version before an update */
@@ -111,7 +112,7 @@ class Extensions extends EventEmitter {
   /** Fetch, check and unpack a package into a temporary folder. */
   async fetchPackage(id) { const crx = openCrx(await store.download(id, this.fetch)); if (crx.id !== id) throw new Error('The store sent a different extension, so nothing was installed.'); return this.unpackNew(crx); }
   unpackNew(crx) { const dir = path.join(this.home, `new-${crx.id}-${Date.now()}`); try { const manifest = unpack(crx, dir); if (manifest.manifest_version !== 3) throw new Error('This extension is made for older browsers and no longer works in any current one.'); if (manifest.theme) throw new Error('That’s a theme for Chrome. Themes for this browser are under Settings, Appearance.'); if (!/^[\d.]{1,40}$/.test(manifest.version)) throw new Error('That extension has no proper version number.'); return { id: crx.id, dir, manifest }; } catch (e) { fs.rmSync(dir, { recursive: true, force: true }); throw e; } }
-  async install(window, id) { if (this.get(id)) throw new Error(`${this.get(id).name} is already installed.`); if (this.busy.has(id)) return null; this.busy.add(id); this.browser.refresh(); try { return await this.finish(window, await this.fetchPackage(id), 'store'); } finally { this.busy.delete(id); this.browser.refresh(); } }
+  async install(window, id) { if (this.get(id)) throw new Error(`${this.get(id).name} is already installed.`); if (this.busy.has(id)) return null; this.busy.add(id); this.emit('change'); this.browser.refresh(); try { return await this.finish(window, await this.fetchPackage(id), 'store'); } finally { this.busy.delete(id); this.emit('change'); this.browser.refresh(); } }
   async installFile(window, file) { return this.finish(window, this.unpackNew(openCrx(fs.readFileSync(file))), 'file'); }
   async finish(window, { id, dir, manifest }, source) {
     try { if (this.get(id)) throw new Error('That extension is already installed.'); const say = (t) => translate(t, dir, manifest, [app.getLocale(), 'en']); const name = say(manifest.name).slice(0, 100); const best = Object.entries(manifest.icons || {}).sort((a, b) => b[0] - a[0])[0]?.[1]; const file = best && path.join(dir, path.normalize(best)); const icon = file?.startsWith(dir + path.sep) ? this.picture(file) : null;
@@ -144,6 +145,10 @@ class Extensions extends EventEmitter {
 
   /** For the store page: which extension it's about and whether it's here already. */
   offer(window) { if (window.profile !== this.profile) return null; const id = store.idFrom(window.active?.url || ''); if (!id || !/\/detail\//.test(window.active.url)) return null; return { id, have: !!this.get(id), busy: this.busy.has(id) }; }
+  /** The store greys out its own button in other browsers, so a working one takes its place (preload/bridge.js). */
+  storeState(tab) { const o = tab.window && tab.window.active === tab && this.offer(tab.window); return o ? { id: o.id, have: o.have, busy: o.busy } : null; }
+  tellStore() { for (const t of this.api.tabs()) if (t.wc && !t.wc.isDestroyed() && t.url.startsWith('https://chromewebstore.google.com/')) t.wc.send('store-changed'); }
+  async add(window) { const o = this.offer(window); if (o?.have) this.browser.openInternal(window, 'extensions'); else if (o) try { await this.install(window, o.id); } catch (e) { dialog.showMessageBox(window.win, { type: 'warning', message: 'The extension wasn’t added.', detail: e.message, buttons: ['OK'] }); } }
   page() { return this.list.map((e) => ({ id: e.id, name: e.name, description: e.description, version: e.version, source: e.source, folder: e.source === 'folder' ? e.dir : '', on: e.on, running: this.on(e.id), shown: e.shown !== false, button: !!e.manifest.action, options: this.hasOptions(e), icon: this.icon(e.id), words: describe({ ...e.manifest, permissions: [...(e.manifest.permissions || []), ...(e.extra?.permissions || [])], host_permissions: [...(e.manifest.host_permissions || []), ...(e.extra?.origins || [])] }), lacking: lacking(e.manifest), waiting: e.waiting || null, errors: this.errors.get(e.id) || [], keys: this.commands(e.id).map(({ description, key, wanted }) => ({ description, key, wanted })) })).sort((a, b) => a.name.localeCompare(b.name)); }
 }
 

@@ -75,3 +75,18 @@ if (location.protocol === 'http:' || location.protocol === 'https:') {
   ipcRenderer.on('login-check', () => ipcRenderer.send('login-state', { asking: asking() }));
   const present = () => { if ([...document.querySelectorAll('input')].some((x) => role(x) && seen(x))) ipcRenderer.send('login-form'); }; addEventListener('DOMContentLoaded', () => { present(); setTimeout(present, 1500); }, { once: true });
 }
+
+// 5. The Chrome Web Store greys out its button in any browser but Chrome. A working one takes its place.
+if (location.hostname === 'chromewebstore.google.com' && window.top === window) {
+  let mine = null, theirs = null, state = null, timer = 0;
+  const draw = () => {
+    const off = 'button[disabled],button[aria-disabled=true]'; let at = document.querySelector('h1'); while (at && !at.querySelector(off)) at = at.parentElement;
+    const found = state && at ? [...at.querySelectorAll(off)].find((b) => b !== mine && b.textContent.trim()) : null;
+    if (theirs && theirs !== found) { theirs.style.removeProperty('display'); theirs = null; } if (!found) { mine?.remove(); return; }
+    if (!mine) { mine = document.createElement('button'); mine.type = 'button'; mine.id = 'add-to-this-browser'; Object.assign(mine.style, { font: '500 14px/20px "Google Sans", Roboto, Arial, sans-serif', height: '40px', padding: '0 24px', border: '0', borderRadius: '20px', background: '#0b57d0', color: '#fff', cursor: 'pointer', whiteSpace: 'nowrap', flex: 'none' }); mine.addEventListener('click', (e) => { if (e.isTrusted && !state?.busy) ipcRenderer.send('store-add'); }); }
+    const words = state.busy ? 'Adding' : state.have ? 'Added. Manage extensions' : 'Add to this browser'; if (mine.textContent !== words) mine.textContent = words; mine.disabled = false; mine.style.opacity = state.busy ? '0.6' : '1';
+    if (theirs !== found) { theirs = found; found.style.setProperty('display', 'none', 'important'); } if (mine.previousSibling !== found) found.after(mine);
+  };
+  const ask = async () => { timer = 0; state = await ipcRenderer.invoke('store-state').catch(() => null); draw(); }; const soon = () => { if (!timer) timer = setTimeout(ask, 120); };
+  ipcRenderer.on('store-changed', soon); addEventListener('DOMContentLoaded', () => { soon(); new MutationObserver(soon).observe(document.documentElement, { subtree: true, childList: true, attributes: true, attributeFilter: ['disabled'] }); }, { once: true }); addEventListener('visibilitychange', soon);
+}

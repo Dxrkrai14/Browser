@@ -96,7 +96,7 @@ const COMMANDS = {
   // --- extensions
   'extension.press': ['shell', (c, id, a) => c.browser.extensions.press(c.window, str(id), box(a))],
   'extension.menu': ['shell', (c, id, a) => c.browser.extensions.buttonMenu(c.window, str(id), box(a))],
-  'extension.add': ['shell', async (c) => { const o = c.browser.extensions.offer(c.window); if (o?.have) c.browser.openInternal(c.window, 'extensions'); else if (o) try { await c.browser.extensions.install(c.window, o.id); } catch (e) { dialog.showMessageBox(c.window.win, { type: 'warning', message: 'The extension wasn’t added.', detail: e.message, buttons: ['OK'] }); } }],
+  'extension.add': ['shell', (c) => c.browser.extensions.add(c.window)],
   'extensions.list': ['extensions', (c) => c.browser.extensions.page()],
   'extensions.install': ['extensions', (c, text) => { const id = extensionId(str(text)); if (!id) throw new Error('Paste the address of an extension’s page in the Chrome Web Store'); return c.browser.extensions.install(c.window, id); }],
   'extensions.file': ['extensions', async (c) => { const { filePaths } = await dialog.showOpenDialog(c.window.win, { title: 'Add an extension file', properties: ['openFile'], filters: [{ name: 'Chrome extension', extensions: ['crx'] }] }); return filePaths[0] ? c.browser.extensions.installFile(c.window, filePaths[0]) : null; }],
@@ -254,6 +254,8 @@ function registerCommands(browser) {
   const login = (name, fn) => ipcMain.on(name, (event, d) => { const x = frameOf(event); const tab = x && browser.tabOf(event.sender.id); if (tab) fn(tab, x.f, d && typeof d === 'object' ? d : {}); }); const fill = () => browser.autofill;
   login('login-focus', (t, f, d) => fill().focused(t, f, d)); login('login-blur', (t) => fill().blurred(t)); login('login-form', (t, f) => fill().present(t, f)); login('login-sent', (t, f, d) => fill().sent(t, f, d)); login('login-state', (t, f, d) => { if (!f.parent) fill().checked(t, d.asking === true); });
   ipcMain.on('gesture-on', (event) => { event.returnValue = browser.profile.settings.get('gestures.on') && !!browser.tabOf(event.sender.id); });
+  const storeTab = (e) => { const f = e.senderFrame; const t = browser.tabOf(e.sender.id); return t && f && !f.parent && f.origin === 'https://chromewebstore.google.com' ? t : null; };
+  ipcMain.handle('store-state', (e) => { const t = storeTab(e); return t ? browser.extensions.storeState(t) : null; }); ipcMain.on('store-add', (e) => { const t = storeTab(e); if (t && browser.extensions.storeState(t)) browser.extensions.add(t.window); }); // the person is still asked
   ipcMain.on('gesture', (event, path) => { const tab = browser.tabOf(event.sender.id); if (tab && typeof path === 'string' && /^[LRUD]{1,4}$/.test(path)) tab.gesture(path); });
   ipcMain.handle('page-dom', (event, found) => { const x = frameOf(event); return x ? x.guard.pageDom(x.f.url, x.top, found) : ''; });
   ipcMain.handle('command', async (event, id, ...args) => {

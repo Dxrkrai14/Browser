@@ -37,6 +37,7 @@ class Permissions {
   }
   async request(wc, permission, details) {
     if (ALWAYS.has(permission)) return true;
+    if (permission === 'display-capture' && this.mayCapture?.(wc, details.securityOrigin)) return true; // an extension opening the tab it was just given
     if (permission === 'openExternal') {
       const url = details.externalURL || '';
       if (!/^[a-z][a-z0-9+.-]*:/i.test(url) || !this.ask) return false;
