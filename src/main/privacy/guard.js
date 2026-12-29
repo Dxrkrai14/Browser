@@ -10,7 +10,7 @@ class Guard {
   constructor({ session, settings, blocker, rules, stats, tabOf }) {
     Object.assign(this, { session, settings, blocker, rules, stats, tabOf }); this.http = new Set(); // hosts allowed to stay unencrypted until exit
     this.read(); this.onSetting = () => this.read(); settings.on('change', this.onSetting);
-    session.webRequest.onBeforeRequest(WEB, (d, done) => done(this.safely(() => this.before(d), {})));
+    session.webRequest.onBeforeRequest(WEB, (d, done) => done(this.safely(() => { const own = this.before(d); return own.cancel || own.redirectURL ? own : this.extra?.before(d, this.pageOf(d)) || own; }, {}))); // `extra`: extensions' rules, after the browser's own
     session.webRequest.onBeforeSendHeaders(WEB, (d, done) => done(this.safely(() => this.sending(d), {})));
     session.webRequest.onHeadersReceived(WEB, (d, done) => done(this.safely(() => this.received(d), {})));
   }
@@ -61,12 +61,13 @@ class Guard {
     const h = d.requestHeaders; const page = this.pageOf(d);
     if (page) { const truth = wantsTruth(page); const k = Object.keys(h).find((x) => x.toLowerCase() === 'user-agent') || 'User-Agent'; if (truth) h[k] = trueUserAgent(); else if (h[k] === trueUserAgent()) h[k] = this.session.getUserAgent(); } if (this.gpc) h['Sec-GPC'] = '1';
     if (this.strips(d)) for (const k of Object.keys(h)) if (k.toLowerCase() === 'cookie') delete h[k];
-    return { requestHeaders: h };
+    this.extra?.headers(d, page, 'requestHeaders', h); return { requestHeaders: h };
   }
   received(d) {
     let h = d.responseHeaders; let changed = false;
     if (h && this.strips(d)) for (const k of Object.keys(h)) if (k.toLowerCase() === 'set-cookie') { delete h[k]; changed = true; }
     if (h && ['mainFrame', 'subFrame'].includes(d.resourceType) && this.blocks(siteOf(this.pageOf(d)))) { const csp = this.blocker.csp(d.url, d.resourceType); if (csp) { const k = Object.keys(h).find((x) => x.toLowerCase() === 'content-security-policy') || 'Content-Security-Policy'; h[k] = [...(h[k] || []), csp]; changed = true; } }
+    if (h && this.extra?.headers(d, this.pageOf(d), 'responseHeaders', h)) changed = true;
     return changed ? { responseHeaders: h } : {};
   }
 

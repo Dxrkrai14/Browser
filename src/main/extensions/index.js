@@ -2,13 +2,13 @@
 // Installs, loads and updates extensions, and carries messages between them and the browser. They belong to the
 // normal profile only: the engine can't run them in private windows.
 const { ipcMain, Menu, nativeImage, net, app } = require('electron'); const path = require('node:path'); const fs = require('node:fs'); const { EventEmitter } = require('node:events');
-const { openCrx, unpack, translate, idOfKey, parseManifest } = require('./crx'); const store = require('./store'); const { describe, lacking, wantsMore } = require('./describe'); const { matches } = require('./match'); const { Api, CALLS, cookieOut, cookieUrl, downloadOut, frameOut } = require('./api'); const { Popup } = require('./popup'); const { readJson, writeJson } = require('../store/json-file');
+const { openCrx, unpack, translate, idOfKey, parseManifest } = require('./crx'); const store = require('./store'); const { describe, lacking, wantsMore } = require('./describe'); const { matches } = require('./match'); const { Api, CALLS, cookieOut, cookieUrl, downloadOut, frameOut } = require('./api'); const { Rules } = require('./rules'); const { Popup } = require('./popup'); const { readJson, writeJson } = require('../store/json-file');
 const DAY = 24 * 36e5; const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
 class Extensions extends EventEmitter {
   constructor(browser) {
     super(); this.browser = browser; this.profile = browser.profile; this.home = path.join(this.profile.dir, 'Extensions'); this.file = path.join(this.home, 'extensions.json'); this.fetch = (u, o) => net.fetch(u, o);
-    const saved = readJson(this.file, {}); this.list = Array.isArray(saved.list) ? saved.list : []; this.menuItems = saved.menus || {}; this.gone = saved.gone || []; this.checked = saved.checked || 0; this.actions = new Map(); this.heard = new Map(); this.frames = new Map(); this.errors = new Map(); this.busy = new Set(); this.icons = new Map(); this.popup = null; this.seen = null; this.api = new Api(this); this.menus = new ExtensionMenus(this); this.engine = this.profile.session.extensions; this.workers = new WeakSet();
+    const saved = readJson(this.file, {}); this.list = Array.isArray(saved.list) ? saved.list : []; this.menuItems = saved.menus || {}; this.gone = saved.gone || []; this.checked = saved.checked || 0; this.actions = new Map(); this.heard = new Map(); this.frames = new Map(); this.errors = new Map(); this.busy = new Set(); this.icons = new Map(); this.popup = null; this.seen = null; this.api = new Api(this); this.menus = new ExtensionMenus(this); this.rules = new Rules(this); this.profile.guard.extra = this.rules; this.engine = this.profile.session.extensions; this.workers = new WeakSet();
     this.list = this.list.filter((e) => { try { e.dir = e.source === 'folder' ? e.dir : path.join(this.home, e.id, e.version); e.manifest = this.original(e); return true; } catch (x) { console.error(`Extension ${e.name} can’t be read:`, x.message); return false; } });
   }
   /** The manifest as its developer wrote it. The copy the engine reads may also hold permissions granted later. */
@@ -43,14 +43,14 @@ class Extensions extends EventEmitter {
     this.actions.delete(e.id); this.heard.delete(e.id); this.errors.delete(e.id); this.icons.delete(e.id);
     try {
       if (e.source !== 'folder') { const m = { ...e.manifest }; if (e.extra) { m.permissions = [...new Set([...(m.permissions || []), ...e.extra.permissions])]; m.host_permissions = [...new Set([...(m.host_permissions || []), ...e.extra.origins])]; } writeJson(path.join(e.dir, 'manifest.json'), m); }
-      const x = await this.engine.loadExtension(e.dir, { allowFileAccess: false }); if (x.id !== e.id) { this.engine.removeExtension(x.id); throw new Error('Its files have changed'); }
+      this.rules.load(e); const x = await this.engine.loadExtension(e.dir, { allowFileAccess: false }); if (x.id !== e.id) { this.engine.removeExtension(x.id); throw new Error('Its files have changed'); }
       if (e.manifest.background?.service_worker) await Promise.race([this.worker(e.id), wait(8000)]).catch((err) => this.problem(e.id, `Its background part didn’t start: ${err.message}`));
       const name = why === 'startup' ? 'runtime.onStartup' : 'runtime.onInstalled'; for (let n = 0; why && n < 20 && !this.heard.get(e.id)?.has(name); n++) await wait(50); // its background part says what it listens for just after starting
       if (why === 'startup') this.emitTo(e.id, name); else if (why) this.emitTo(e.id, name, { reason: why, ...(from ? { previousVersion: from } : {}) });
     } catch (err) { console.error(`Extension ${e.name}:`, err.message); this.problem(e.id, err.message); }
     this.browser.refresh(); this.emit('change');
   }
-  unload(id) { if (this.popup?.id === id) this.popup.close(); if (this.engine.getExtension(id)) this.engine.removeExtension(id); this.heard.delete(id); this.frames.delete(id); this.actions.delete(id); this.browser.refresh(); }
+  unload(id) { if (this.popup?.id === id) this.popup.close(); if (this.engine.getExtension(id)) this.engine.removeExtension(id); this.rules.unload(id); this.heard.delete(id); this.frames.delete(id); this.actions.delete(id); this.browser.refresh(); }
   async reload(id) { const e = this.get(id); this.unload(id); if (e?.on) { if (e.source === 'folder') { e.manifest = this.original(e); e.version = String(e.manifest.version); e.name = this.text(id, e.manifest.name); } await this.load(e); } }
   async reloadAll() { for (const e of this.list) if (e.on) await this.reload(e.id); }
   /** Permissions granted later reach the engine once it's started again, when nothing of it is open. */
@@ -122,7 +122,7 @@ class Extensions extends EventEmitter {
   async addFolder(window, dir) { const manifest = parseManifest(fs.readFileSync(path.join(dir, 'manifest.json'))); if (manifest.manifest_version !== 3) throw new Error('Only manifest version 3 works in current browsers.'); const say = (t) => translate(t, dir, manifest, [app.getLocale(), 'en']); const name = say(manifest.name); if (!(await this.ask(window, { name, icon: '', words: describe(manifest), lacking: lacking(manifest) }))) return null; const id = manifest.key ? idOfKey(Buffer.from(manifest.key, 'base64')) : (await this.engine.loadExtension(dir)).id; if (this.get(id)) { throw new Error('That extension is already installed.'); } if (this.engine.getExtension(id)) this.engine.removeExtension(id); const e = { id, version: String(manifest.version), name, description: say(manifest.description || ''), source: 'folder', dir, manifest, on: true, installed: Date.now() }; this.list.push(e); this.save(); await this.load(e, 'install'); return name; }
   async setOn(id, on) { const e = this.get(id); if (!e || e.on === on) return; e.on = on; this.save(); if (on) await this.load(e); else this.unload(id); this.emit('change'); }
   async remove(id) {
-    const e = this.get(id); if (!e) return; this.unload(id); this.list = this.list.filter((x) => x !== e); delete this.menuItems[id]; this.gone.push(id); this.save(); await this.profile.session.clearStorageData({ origin: `chrome-extension://${id}` }).catch(() => {}); this.sweep(); this.browser.refresh();
+    const e = this.get(id); if (!e) return; this.unload(id); this.list = this.list.filter((x) => x !== e); delete this.menuItems[id]; this.rules.forget(id); this.gone.push(id); this.save(); await this.profile.session.clearStorageData({ origin: `chrome-extension://${id}` }).catch(() => {}); this.sweep(); this.browser.refresh();
   }
   /** Delete what removed extensions left behind. The engine may keep some files busy until the next start. */
   sweep() {
