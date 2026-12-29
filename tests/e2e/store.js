@@ -18,11 +18,11 @@ app.whenReady().then(async () => {
   // The store's own page, where its greyed-out button should be replaced; then a volume booster chosen by a person.
   try {
     console.log('\nThe store page'); const t = w.addTab({ url: 'https://chromewebstore.google.com/search/Volume%20Booster%20Smax' }); const js = (c) => quick(t.wc.executeJavaScript(c), 9000); await until(() => !t.loading && t.wc.getURL().startsWith('http')); await wait(5000);
-    const links = await js('[...new Map([...document.querySelectorAll("a[href*=\\/detail\\/]")].map(a=>[a.href,(a.closest("[class]")?.parentElement?.innerText||"").replace(/\\s+/g," ").slice(0,70)])).entries()]'); console.log(`     found: ${JSON.stringify(links.slice(0, 5))}`);
+    const links = await js(`[...document.querySelectorAll('a[href*="/detail/"]')].map((a) => [a.href, (a.parentElement?.innerText || '').slice(0, 70)])`); console.log(`     found: ${JSON.stringify(links.slice(0, 5))}`);
     const smax = links.find(([h, n]) => /smax/i.test(h + n))?.[0]; if (smax) { t.load(smax); await wait(1500); await until(() => !t.loading); await wait(5000); }
     console.log(`     ours: ${await js('(()=>{const b=document.querySelector("#add-to-this-browser");const r=b?.getBoundingClientRect();return b?JSON.stringify([b.textContent,r.x,r.y,r.width,r.height,getComputedStyle(b).backgroundColor]):"missing"})()')}`);
     console.log(`     buttons: ${await js('JSON.stringify([...document.querySelectorAll("button,a[href*=chrome]")].filter(b=>b.getBoundingClientRect().top<500).map(b=>[b.localName,b.disabled,b.textContent.trim().slice(0,40),b.href||"",b.offsetWidth]))')}`);
-    console.log(`     banner: ${await js('(()=>{const e=[...document.querySelectorAll("*")].filter(x=>/^switch to chrome/i.test((x.textContent||"").trim())).at(-1);let p=e;const out=[];for(let i=0;i<5&&p;i++,p=p.parentElement)out.push(p.cloneNode(false).outerHTML.slice(0,220));return out.join(" < ")})()')}`);
+    console.log(`     banner: ${await js('(()=>{const e=[...document.querySelectorAll("*")].filter(x=>(x.textContent||"").trim().toLowerCase().startsWith("switch to chrome")).at(-1);let p=e;const out=[];for(let i=0;i<5&&p;i++,p=p.parentElement)out.push(p.cloneNode(false).outerHTML.slice(0,220));return out.join(" < ")})()')}`);
     const smaxId = /[a-p]{32}/.exec(smax || '')?.[0]; if (smaxId) LIST.unshift(['Volume Booster Smax', smaxId, 'https://www.youtube.com/watch?v=jNQXAC9IVRw', 'document.title']); t.close();
   } catch (e) { console.log(`     not checked: ${e.message}`); }
   for (const [name, id, url, look] of LIST) {
