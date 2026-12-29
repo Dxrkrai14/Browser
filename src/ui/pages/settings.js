@@ -78,7 +78,7 @@ function importRow() {
 }
 
 // ---- layout
-const ITEM_NAMES = { back: 'Back', forward: 'Forward', reload: 'Reload', home: 'Home', address: 'Address bar', 'new-tab': 'New tab', find: 'Find in page', print: 'Print', 'search-tabs': 'Search tabs', passwords: 'Passwords', extensions: 'Extensions', bookmarks: 'Bookmarks', history: 'History', protection: 'Ad and tracker blocking', 'full-screen': 'Full screen', downloads: 'Downloads (when there are any)' };
+const ITEM_NAMES = { back: 'Back', forward: 'Forward', reload: 'Reload', home: 'Home', address: 'Address bar', 'new-tab': 'New tab', find: 'Find in page', print: 'Print', 'search-tabs': 'Search tabs', passwords: 'Passwords', extensions: 'Extensions', screenshot: 'Take a screenshot', 'split-view': 'Split view', pip: 'Pop out video', performance: 'Performance', bookmarks: 'Bookmarks', history: 'History', protection: 'Ad and tracker blocking', 'full-screen': 'Full screen', downloads: 'Downloads (when there are any)' };
 function toolbarEditor() {
   const now = data.values['layout.toolbar']; const save = (list) => set('layout.toolbar', list).then(draw, draw); let from = null;
   const shift = (i, d) => { const l = [...now]; const [x] = l.splice(i, 1); l.splice(i + d, 0, x); save(l); };

@@ -1,7 +1,7 @@
 'use strict';
 // Every request a website makes passes through here once. The engine allows a single listener per
 // session, so blocking, cookies, HTTPS and privacy headers are all decided in this one place.
-const { siteOf } = require('./site-rules'); const { isPrivateHost } = require('../address');
+const { scheme } = require('../../shared/brand'); const { siteOf } = require('./site-rules'); const { isPrivateHost } = require('../address');
 const { wantsTruth, trueUserAgent } = require('./identity');
 const WEB = { urls: ['http://*/*', 'https://*/*', 'ws://*/*', 'wss://*/*'] };
 
@@ -26,7 +26,7 @@ class Guard {
     const t = this.tabOf(d.webContentsId); const u = t?.wc && !t.wc.isDestroyed() ? t.wc.getURL() : ''; return /^https?:/.test(u) ? u : d.referrer || '';
   }
   blocks(site) { return this.on && this.rules.get(site, 'blocking') !== 'off'; }
-  strips(d) { if (this.cookies !== 'third' || d.resourceType === 'mainFrame') return false; const site = siteOf(this.pageOf(d)); return !!site && siteOf(d.url) !== site && this.rules.get(site, 'cookies') !== 'allow'; }
+  strips(d) { if (this.cookies !== 'third' || d.resourceType === 'mainFrame') return false; if (d.resourceType === 'image' && this.tabOf(d.webContentsId)?.wc?.getURL().startsWith(`${scheme}:`)) return true; /* pictures in reader view */ const site = siteOf(this.pageOf(d)); return !!site && siteOf(d.url) !== site && this.rules.get(site, 'cookies') !== 'allow'; }
 
   before(d) {
     const main = d.resourceType === 'mainFrame'; const tab = this.tabOf(d.webContentsId);

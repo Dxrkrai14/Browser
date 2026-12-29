@@ -24,7 +24,7 @@ Known gaps in Stage 3:
 - The see-through frame, colour picker and separate taskbar buttons for profiles have not been seen running on Windows yet.
 - Bookmarks can't yet be copied from one profile to another except by export and import.
 
-## Stage 4: Advanced (in progress)
+## Stage 4: Advanced
 Done in 0.5.0: tab groups with names, colours and folding; pinned and locked tabs; tab search with recently closed; duplicate finder; sleeping tabs; import of bookmarks and history from Chrome, Edge, Brave, Vivaldi, Opera and Firefox.
 
 Done in 0.6.0: password manager with saving, filling, strong password suggestions, a check for weak and reused passwords, an optional master password, and CSV import and export.
@@ -33,13 +33,18 @@ Done in 0.7.0: new tab widgets (clock, weather, to-do, notes), all off until cho
 
 Done in 0.8.0: extensions from the Chrome Web Store, with permission checks and a tested list in EXTENSIONS.md. That completes Stage 4.
 
-Next: Stage 5, polish.
-
 Known gaps:
 - Passwords and cookies can't be read from other browsers, which encrypt them for themselves alone. Passwords come over through an exported CSV file.
 - Passkeys are not stored by this browser. Passwords aren't checked against lists of known leaks, and don't sync between computers.
 - Login fields inside closed shadow roots, and unusual forms, may not be recognised. The passwords page can copy a login by hand.
 - A sleeping tab restores its address, Back list, scroll position and form fields. Web apps that keep unsaved work only in memory, without warning about it, start fresh.
 
-## Stage 5: Polish
-Code signing, performance dashboard, accessibility pass, security review, reader mode, screenshots, split view, picture-in-picture, final testing on Windows 10 and 11.
+## Stage 5: Polish (in progress)
+Done in 0.9.0: reader view, screenshots (visible part, whole page, chosen area), split view, video pop-out, performance page, tabs by keyboard, screen reader labels, high-contrast and reduced-motion support.
+
+Left: code signing (needs a certificate in the owner's name), an outside security review, and testing by hand on Windows 10 and 11.
+
+Known gaps:
+- Split view holds two tabs and isn't remembered after a restart.
+- Whole-page screenshots stop at 16,000 pixels, and pages that load as you scroll are captured only as far as they've loaded.
+- The accessibility check is automatic. Nobody has yet used the browser with a screen reader.

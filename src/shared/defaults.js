@@ -21,7 +21,7 @@ const ENGINES = [
   { id: 'ecosia', name: 'Ecosia', shortcut: '@e', url: 'https://www.ecosia.org/search?q=%s' },
 ];
 
-const TOOLBAR = ['back', 'forward', 'reload', 'home', 'address', 'new-tab', 'find', 'print', 'search-tabs', 'passwords', 'extensions', 'bookmarks', 'history', 'protection', 'full-screen', 'downloads'];
+const TOOLBAR = ['back', 'forward', 'reload', 'home', 'address', 'new-tab', 'find', 'print', 'search-tabs', 'passwords', 'extensions', 'screenshot', 'split-view', 'pip', 'performance', 'bookmarks', 'history', 'protection', 'full-screen', 'downloads'];
 const KEYS = /^(?:(?:Ctrl|Alt|Shift)\+){0,3}(?:[A-Z0-9]|F(?:[1-9]|1\d|2[0-4])|Left|Right|Up|Down|Home|End|PageUp|PageDown|Insert|Delete|Tab|Space|Plus|[-=[\]\\;',./`#])$/;
 const GESTURE = /^[LRUD]{1,4}$/;
 const hex = (x) => typeof x === 'string' && /^#[0-9a-f]{6}$/i.test(x);
@@ -61,6 +61,7 @@ const SETTINGS = {
   'gestures.map': { default: { L: 'back', R: 'forward', U: 'new-tab', DR: 'close-tab', UD: 'reload', DU: 'reopen-tab' }, valid: (x) => !!x && typeof x === 'object' && !Array.isArray(x) && Object.entries(x).length <= 40 && Object.entries(x).every(([k, v]) => GESTURE.test(k) && /^[a-z0-9-]{1,40}$/.test(v)) },
   'menu.hidden': { default: [], valid: (x) => Array.isArray(x) && x.length < 60 && x.every((i) => /^[a-z-]{1,40}$/.test(i)) },
   'newtab.show': { default: 'all', valid: oneOf('all', 'sites', 'blank') },
+  'reader.look': { default: { size: 19, width: 66, font: 'serif', paper: 'auto' }, valid: (x) => !!x && whole(13, 34)(x.size) && whole(40, 110)(x.width) && oneOf('serif', 'sans')(x.font) && oneOf('auto', 'light', 'sepia', 'dark')(x.paper) && Object.keys(x).length === 4 },
   'newtab.widgets': { default: [], valid: (x) => Array.isArray(x) && x.every((w) => WIDGETS.includes(w)) && new Set(x).size === x.length },
   'clock.hours': { default: 'system', valid: oneOf('system', '12', '24') },
   'weather.place': { default: null, valid: place },

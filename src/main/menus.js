@@ -22,7 +22,7 @@ class Menus {
       { label: 'Restore previous session', visible: b.profile.sessions.previous.length > 0 && !b.restored, click: () => b.restorePrevious() },
       i('history'), i('bookmarks'), i('downloads'), i('passwords'), i('extensions'), i('protection'), SEP,
       { label: `Zoom (${zoom}%)`, submenu: [i('zoom-in'), i('zoom-out'), i('zoom-reset')] }, i('full-screen'), SEP,
-      i('search-tabs'), i('find'), i('print'), i('save-page'), { label: 'Developer', submenu: [i('devtools'), i('view-source')] }, SEP,
+      i('search-tabs'), i('find'), i('print'), i('save-page'), { label: 'Page tools', submenu: [i('reader', { enabled: !!window.active?.readable || !!b.tools.original(window.active?.url) }), i('screenshot'), { ...i('split-view'), label: window.beside(window.active) ? 'Close split view' : 'Split view' }, i('pip')] }, i('performance'), { label: 'Developer', submenu: [i('devtools'), i('view-source')] }, SEP,
       ...b.profiles.menu(window), { label: 'Settings', click: () => b.openInternal(window, 'settings') }, { label: 'Exit', click: () => b.quit() },
     ], at);
   }
@@ -39,6 +39,7 @@ class Menus {
       { label: t.locked ? 'Unlock' : 'Lock', toolTip: 'A locked tab can’t be closed by accident', click: () => window.lock(t, !t.locked) },
       { label: 'Add to group', submenu: [{ label: 'New group', click: () => window.group([t]) }, ...(others.length ? [SEP] : []), ...others.map((g) => ({ label: g.name.replace(/&/g, '&&') || `Unnamed ${g.color} group`, click: () => window.group([t], g.id) }))] },
       { label: 'Remove from group', visible: !!t.group, click: () => window.ungroup([t]) },
+      { label: window.beside(t) ? 'Close split view' : 'Show beside the current tab', enabled: !!window.beside(t) || t !== window.active, click: () => (window.beside(t) ? window.unsplit() : window.splitWith(t)) },
       { label: 'Put to sleep', enabled: t.canSleep(), click: () => t.sleep() },
       { label: 'Move to new window', enabled: window.tabs.length > 1, click: () => b.moveToNewWindow(t) }, SEP,
       { label: 'Close', enabled: !t.locked, click: () => window.closeTab(t) },
@@ -70,7 +71,7 @@ class Menus {
     const engine = b.profile.settings.engine(); const web = /^https?:/;
     if (p.misspelledWord) group(...(p.dictionarySuggestions.length ? p.dictionarySuggestions.map((s) => ({ label: s, click: () => wc.replaceMisspelling(s) })) : [{ label: 'No suggestions', enabled: false }]),
       { label: 'Add to dictionary', click: () => wc.session.addWordToSpellCheckerDictionary(p.misspelledWord) });
-    if (p.linkURL) group({ id: 'link-tab', label: 'Open link in new tab', click: () => window.addTab({ url: p.linkURL, activate: false, wake: true, after: tab, openerId: tab.id }) }, { id: 'link-window', label: 'Open link in new window', click: () => b.openWindow({ urls: [p.linkURL], profile: tab.profile }) }, ...(tab.profile.private ? [] : [{ id: 'link-private', label: 'Open link in private window', enabled: web.test(p.linkURL), click: () => b.openPrivate([p.linkURL]) }]),
+    if (p.linkURL) group({ id: 'link-tab', label: 'Open link in new tab', click: () => window.addTab({ url: p.linkURL, activate: false, wake: true, after: tab, openerId: tab.id }) }, { id: 'link-split', label: 'Open link beside this page', enabled: web.test(p.linkURL), click: () => window.splitWith(window.addTab({ url: p.linkURL, activate: false, wake: true, after: tab, openerId: tab.id })) }, { id: 'link-window', label: 'Open link in new window', click: () => b.openWindow({ urls: [p.linkURL], profile: tab.profile }) }, ...(tab.profile.private ? [] : [{ id: 'link-private', label: 'Open link in private window', enabled: web.test(p.linkURL), click: () => b.openPrivate([p.linkURL]) }]),
       { id: 'link-copy', label: 'Copy link address', click: () => clipboard.writeText(p.linkURL) }, { id: 'link-save', label: 'Save link', enabled: web.test(p.linkURL), click: () => wc.downloadURL(p.linkURL) });
     if (p.mediaType === 'image') group({ id: 'image-tab', label: 'Open image in new tab', click: () => window.addTab({ url: p.srcURL, after: tab }) }, { id: 'image-save', label: 'Save image', click: () => wc.downloadURL(p.srcURL) },
       { id: 'image-copy', label: 'Copy image', click: () => wc.copyImageAt(p.x, p.y) }, { id: 'image-address', label: 'Copy image address', click: () => clipboard.writeText(p.srcURL) });
@@ -84,5 +85,5 @@ class Menus {
   }
 }
 /** Page menu items that can be switched off in Settings. */
-const OPTIONAL = [['link-tab', 'Open link in new tab'], ['link-window', 'Open link in new window'], ['link-private', 'Open link in private window'], ['link-copy', 'Copy link address'], ['link-save', 'Save link'], ['image-tab', 'Open image in new tab'], ['image-save', 'Save image'], ['image-copy', 'Copy image'], ['image-address', 'Copy image address'], ['paste-plain', 'Paste as plain text'], ['search', 'Search for selected text'], ['bookmark', 'Bookmark this page'], ['save-page', 'Save page as'], ['print', 'Print'], ['view-source', 'View source'], ['inspect', 'Inspect']];
+const OPTIONAL = [['link-tab', 'Open link in new tab'], ['link-split', 'Open link beside this page'], ['link-window', 'Open link in new window'], ['link-private', 'Open link in private window'], ['link-copy', 'Copy link address'], ['link-save', 'Save link'], ['image-tab', 'Open image in new tab'], ['image-save', 'Save image'], ['image-copy', 'Copy image'], ['image-address', 'Copy image address'], ['paste-plain', 'Paste as plain text'], ['search', 'Search for selected text'], ['bookmark', 'Bookmark this page'], ['save-page', 'Save page as'], ['print', 'Print'], ['view-source', 'View source'], ['inspect', 'Inspect']];
 module.exports = { Menus, OPTIONAL };

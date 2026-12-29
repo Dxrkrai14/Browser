@@ -29,11 +29,12 @@ const openable = (u) => { str(u); if (!/^(https?|file|ftp|chrome-extension):/i.t
 
 /** The computer's region if dates can be written for it, or nothing. */
 const region = (tag) => { try { return Intl.DateTimeFormat.supportedLocalesOf(tag)[0] || ''; } catch { return ''; } };
+const tabFrom = (c) => c.tab || c.window.active;
 const own = (c, fn) => { if (c.profile.private) throw new Error('Not available in a private window'); return fn(c.profile.widgets); };
 
 const COMMANDS = {
   // --- the window's shell
-  look: ['shell overlay hint newtab settings history bookmarks downloads protection passwords extensions', (c) => c.browser.look()],
+  look: ['shell overlay hint newtab settings history bookmarks downloads protection passwords extensions performance reader', (c) => c.browser.look()],
   ready: ['shell', (c) => c.window.state()],
   'sidebar.width': ['shell', (c, w) => c.profile.settings.set('layout.sidebar', Math.max(160, Math.min(420, Math.round(num(w)))))],
   'profiles.menu': ['shell', (c, a) => c.browser.menus.popup(c.window, c.browser.profiles.menu(c.window)[0].submenu, box(a))],
@@ -79,6 +80,19 @@ const COMMANDS = {
   'site.permission': ['overlay', (c, permission, allow) => { const o = originOf(c.window.active?.url); if (o) c.profile.permissions.set(o, str(permission), allow === null ? null : !!allow); }],
   'site.clear': ['overlay', async (c) => { const t = c.window.active; const o = originOf(t?.url); if (!/^https?:/.test(o)) return; await c.profile.clearSite(o); t.reload(); c.window.hideOverlay(); }],
   'site.trust': ['overlay', (c) => { const t = c.window.active; if (!t?.certError) return; c.browser.trustedCerts.add(t.certError.key); const { url } = t; t.certError = null; c.window.hideOverlay(); t.load(url); }],
+  // --- page tools
+  'reader.toggle': ['shell', (c) => c.browser.tools.reader(c.window)],
+  'reader.load': ['reader', (c) => ({ article: c.browser.tools.article(tabFrom(c)), look: c.profile.settings.get('reader.look') })],
+  'reader.look': ['reader', (c, v) => c.profile.settings.set('reader.look', v)],
+  'reader.close': ['reader', (c) => c.browser.tools.reader(c.window)],
+  'shot.take': ['overlay', (c, what) => c.browser.tools.take(c.window, str(what))],
+  'shot.area': ['overlay', (c, r) => c.browser.tools.area(c.window, r)],
+  'shot.copy': ['overlay', (c) => c.browser.tools.copy(c.window)],
+  'shot.save': ['overlay', (c) => c.browser.tools.save(c.window)],
+  'shot.show': ['overlay', (c) => c.browser.tools.show(c.window)],
+  'split.ratio': ['shell', (c, r) => c.window.setRatio(Number(r))],
+  'performance.load': ['performance', (c) => c.browser.tools.usage()],
+  'performance.act': ['performance', (c, id, what) => { const t = c.browser.tools.find(int(id)); if (!t) return; if (what === 'sleep') t.sleep(); else if (what === 'close') t.window.closeTab(t); else if (what === 'show') c.browser.showTab(t.id); }],
   // --- extensions
   'extension.press': ['shell', (c, id, a) => c.browser.extensions.press(c.window, str(id), box(a))],
   'extension.menu': ['shell', (c, id, a) => c.browser.extensions.buttonMenu(c.window, str(id), box(a))],
@@ -229,7 +243,7 @@ function identify(browser, event) {
     if (window.win.webContents === event.sender) return u.host === 'shell' ? { window, page: 'shell' } : null;
     if (window.hint?.webContents === event.sender) return u.host === 'hint' ? { window, page: 'hint' } : null;
     if (window.overlay.webContents === event.sender) return u.host === 'overlay' ? { window, page: 'overlay' } : null;
-    if (window.tabs.some((t) => t.wc === event.sender)) return PAGES.has(u.host) ? { window, page: u.host } : null;
+    const tab = window.tabs.find((t) => t.wc === event.sender); if (tab) return PAGES.has(u.host) ? { window, page: u.host, tab } : null;
   }
   return null;
 }

@@ -76,12 +76,12 @@ class Tab {
 
   listen() {
     const { wc } = this; const changed = () => this.window?.changed();
-    this.window.browser.extensions.watch(this);
+    this.window.browser.extensions.watch(this); wc.on('focus', () => { const w = this.window; if (w && w.active !== this && w.shows(this)) w.activate(this, { focus: false }); }); // the other half of a split view
     wc.on('did-start-loading', () => { this.loading = true; changed(); });
-    wc.on('did-stop-loading', () => { this.loading = false; if (/^http/.test(wc.getURL())) this.identify(wc.getURL()); changed(); });
+    wc.on('did-stop-loading', () => { this.window?.browser.tools.look(this); this.loading = false; if (/^http/.test(wc.getURL())) this.identify(wc.getURL()); changed(); });
     wc.on('did-start-navigation', (e) => {
       if (e.isMainFrame && !e.isSameDocument) {
-        this.popups = []; this.login = null; this.window?.hideOverlay('logins');
+        this.readable = false; this.popups = []; this.login = null; this.window?.hideOverlay('logins');
         this.failed = null; if (this.crashed) { this.crashed = false; this.window?.layout(); }
         this.window?.navigationStarted(this); changed(); }
     });
@@ -181,7 +181,7 @@ class Tab {
 
   /** Close the page but keep the tab. Its place on the page, form contents and Back list return when it's opened again. */
   canSleep() {
-    const { wc } = this; if (!wc || this.sleeping || this.window?.active === this || this.loading || this.crashed || this.failed || this.locked || this.usesMedia || !/^https?:/.test(wc.getURL())) return false;
+    const { wc } = this; if (!wc || this.sleeping || this.window?.shows(this) || this.loading || this.crashed || this.failed || this.locked || this.usesMedia || !/^https?:/.test(wc.getURL())) return false;
     const host = new URL(wc.getURL()).hostname; return !wc.isCurrentlyAudible() && !wc.isDevToolsOpened() && !this.profile.settings.get('tabs.neverSleep').some((s) => host === s || host.endsWith(`.${s}`));
   }
   sleep() {

@@ -1,19 +1,19 @@
 <!DOCTYPE html>
 <html lang="en">
 <meta charset="utf-8">
-<title></title>
+<title>Browser</title>
 <link rel="stylesheet" href="/lib/tokens.css">
 <link rel="stylesheet" href="/shell/shell.css">
 <body>
 <header id="chrome">
   <div id="strip"><div id="tabs" role="tablist" aria-label="Open tabs"></div><div id="new"></div><div id="drag"></div></div>
   <div id="toolbar" role="toolbar" aria-label="Navigation">
-    <form id="address"><button type="button" id="site"></button><div id="field"><input id="input" type="text" spellcheck="false" autocomplete="off" aria-label="Address and search" placeholder="Search or enter an address"><div id="shown" aria-hidden="true"></div></div><button type="button" id="zoom" title="Reset zoom" hidden></button><span id="login"></span><button type="button" id="shield" hidden></button><span id="star"></span></form>
+    <form id="address"><button type="button" id="site"></button><div id="field"><input id="input" type="text" spellcheck="false" autocomplete="off" aria-label="Address and search" placeholder="Search or enter an address"><div id="shown" aria-hidden="true"></div></div><button type="button" id="zoom" title="Reset zoom" hidden></button><span id="reader"></span><span id="login"></span><button type="button" id="shield" hidden></button><span id="star"></span></form>
     <button type="button" id="offer" hidden></button><span id="extensions"></span><button type="button" id="update" title="A new version is ready. Your tabs will come back." hidden>Restart to update</button><span id="private" hidden></span><button type="button" id="who" hidden></button>
   </div>
   <div id="bar" role="toolbar" aria-label="Bookmarks bar" hidden></div>
 </header>
-<main id="page"><div id="crashed" hidden><h1>This page crashed</h1><p>It may have run out of memory. Your other tabs aren’t affected.</p><button class="button primary" type="button" id="revive">Reload the page</button></div></main>
+<main id="page"><div id="ring" hidden></div><div id="divider" role="separator" aria-orientation="vertical" aria-label="Width of the two tabs" aria-valuemin="20" aria-valuemax="80" tabindex="0" hidden></div><div id="crashed" hidden><h1>This page crashed</h1><p>It may have run out of memory. Your other tabs aren’t affected.</p><button class="button primary" type="button" id="revive">Reload the page</button></div></main>
 <div id="resize" aria-hidden="true"></div>
 <div id="links" hidden></div>
 <script type="module" src="/shell/shell.js"></script>

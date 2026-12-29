@@ -92,3 +92,8 @@ The engine runs Manifest V3 extensions but lacks parts of `chrome.*`. `src/main/
 - **Weather** comes from Open-Meteo (free for non-commercial use, data under CC BY 4.0, so its link must stay beside the report). Requests go out only with the widget on and a place chosen, carry a position rounded to about a kilometre and no cookies, and happen at most every half hour.
 - **File types** (`src/shared/file-kinds.js`) go by the name's last ending, so `invoice.pdf.exe` counts as a program.
 - **Tags** are stored on each bookmark in small letters, and written to the `TAGS` attribute that Firefox uses in exported files. `#tag` in the address bar or bookmark search finds that tag alone.
+
+## 10. Page tools
+- **Reader view** runs Mozilla's Readability in a separate script world, so the page can't tamper with it. The result is still a website's text, so `reader.js` rebuilds it from a short list of harmless elements and drops every other element and attribute. That page's security policy allows pictures from the web but no scripts except its own, and its pictures are fetched without cookies.
+- **Whole-page screenshots** use the engine's debugging interface for a moment, then let go of it.
+- **Split view** shows two tab views in one window. The tab that has focus is the active one, so every command acts on it.

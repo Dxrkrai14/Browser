@@ -9,6 +9,7 @@ const { Actions } = require('./actions');
 const { Updater, windowsUpdater } = require('./updater');
 const { Menus } = require('./menus');
 const { Extensions } = require('./extensions');
+const { Tools } = require('./tools');
 const { Autofill } = require('./passwords/autofill');
 const { registerCommands } = require('./commands');
 const { originOf } = require('./permissions');
@@ -27,7 +28,7 @@ class Browser {
     this.windows = []; this.closed = []; this.trustedCerts = new Set(); this.promptId = 0; this.lastWindow = null; this.restored = false; this.quitting = false;
     this.privateProfile = null; this.tabOf = (id) => { for (const w of this.windows) for (const t of w.tabs) if (t.wc?.id === id) return t; return null; };
     this.profile = new Profile(path.join(app.getPath('userData'), 'Profiles', 'Default'), this.tabOf);
-    this.profiles = new Profiles(app); this.autofill = new Autofill(this); this.idleAt = Date.now(); this.extensions = new Extensions(this); this.extensions.on('change', () => this.tell(['extensions'], 'extensions')); this.actions = new Actions(this); this.menus = new Menus(this); registerCommands(this);
+    this.profiles = new Profiles(app); this.autofill = new Autofill(this); this.tools = new Tools(this); this.idleAt = Date.now(); this.extensions = new Extensions(this); this.extensions.on('change', () => this.tell(['extensions'], 'extensions')); this.actions = new Actions(this); this.menus = new Menus(this); registerCommands(this);
     const { settings, bookmarks, blocker } = this.profile; this.setDns();
     nativeTheme.themeSource = settings.get('appearance.theme');
     settings.on('change', (key, value) => {
@@ -154,6 +155,8 @@ class Browser {
   // ---- looking after many tabs
   lockIdle(idle = powerMonitor.getSystemIdleTime()) { const m = this.profile.settings.get('passwords.lockAfter'); if (m && idle > m * 60) this.profile.vault.lock(); }
   loginsPanel(window, anchor) { const t = window.active; if (!this.autofill.live(t)) { this.openInternal(window, 'passwords'); return; } this.autofill.show(t, { ...anchor, width: 320 }); }
+  /** Side by side with the tab used just before this one, or a new one. Again to undo. */
+  toggleSplit(window) { const t = window.active; if (!t) return; if (window.beside(t)) { window.unsplit(); return; } const other = window.tabs.filter((x) => x !== t && !window.groups.find((g) => g.id === x.group)?.collapsed).sort((a, b) => b.lastUsed - a.lastUsed)[0] || window.addTab({ activate: false, wake: true, after: t }); window.splitWith(other); }
   sleepIdle(now = Date.now()) { const after = this.profile.settings.get('tabs.sleepAfter'); if (after) for (const w of this.windows) for (const t of w.tabs) if (now - t.lastUsed > after * 60000) t.sleep(); }
   /** Every open tab of this window's profile, most recently used first, and what was closed lately. */
   tabsPanel(window) {
