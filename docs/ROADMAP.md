@@ -31,7 +31,9 @@ Done in 0.6.0: password manager with saving, filling, strong password suggestion
 
 Done in 0.7.0: new tab widgets (clock, weather, to-do, notes), all off until chosen; downloads grouped by type, with an optional folder for each; bookmark tags, kept through import and export.
 
-Next: extensions with a tested compatibility list.
+Done in 0.8.0: extensions from the Chrome Web Store, with permission checks and a tested list in EXTENSIONS.md. That completes Stage 4.
+
+Next: Stage 5, polish.
 
 Known gaps:
 - Passwords and cookies can't be read from other browsers, which encrypt them for themselves alone. Passwords come over through an exported CSV file.

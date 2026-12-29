@@ -37,21 +37,13 @@ main process (src/main)            owns windows, profile, storage, every decisio
 5. Files that can run code ask before opening. `javascript:` can't be typed or bookmarked.
 6. Packaged builds verify their own code and can't be used as a general Node runtime (Electron fuses).
 
-## 4. Extensions: what was tested
+## 4. Extensions
+The engine runs Manifest V3 extensions but lacks parts of `chrome.*`. `src/main/extensions/` adds them, and `src/preload/extension.js` puts them in extensions' pages and workers.
 
-A real Manifest V3 extension was run on this engine with `electron-chrome-extensions` 4.10:
-
-| Works | Doesn't work |
-|---|---|
-| Service worker, content scripts, messaging, popup page, `storage`, `tabs`, `scripting`, `alarms` | `declarativeNetRequest` rules did not block; `contextMenus`, `identity`, `sidePanel`, `offscreen`, `commands` and `webRequest` were missing in the service worker |
-
-Consequences for Stage 4:
-
-- Extensions that mostly work on pages (dark mode, readers, page tools) are realistic. Each popular one will be tested and listed as working, partial or not working.
-- Extension **ad blockers will not work** through `declarativeNetRequest`. The built-in blocker works at the network layer and doesn't depend on it.
-- Extensions relying on side panels, Chrome sign-in or a companion desktop app should be expected to fail.
-- Plan: install from the Chrome Web Store with `electron-chrome-web-store`, show permissions before installing, fill in missing APIs in priority order (`contextMenus`, `commands`), and refuse clearly when an extension needs something missing.
-- Google may restrict the store for browsers other than Chrome. Loading an unpacked folder stays available as a fallback.
+- The usual library for this (`electron-chrome-extensions`) was tried and rejected: it doesn't check permissions, so any extension could read every cookie. The matching store installer doesn't check signatures.
+- The engine rebuilds its own `chrome.*` while running, so additions are defined as fixed properties, on both `chrome` and `browser`.
+- The engine gives requests to this browser's guard and never applies extensions' rules, so `rules.js` applies them after the guard's own decisions.
+- What works, what's missing and the safety rules are in [EXTENSIONS.md](EXTENSIONS.md).
 
 ## 5. Other limits
 

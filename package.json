@@ -6,7 +6,7 @@
   "scripts": {
     "start": "electron .",
     "test:unit": "node --test \"tests/unit/*.test.js\"",
-    "test:e2e": "electron tests/e2e/run.js && electron tests/e2e/restore.js && electron tests/e2e/privacy.js && electron tests/e2e/update.js && electron tests/e2e/customise.js && electron tests/e2e/tabs.js && electron tests/e2e/passwords.js && electron tests/e2e/extras.js && electron tests/e2e/extensions.js",
+    "test:e2e": "electron tests/e2e/run.js && electron tests/e2e/restore.js && electron tests/e2e/privacy.js && electron tests/e2e/update.js && electron tests/e2e/customise.js && electron tests/e2e/tabs.js && electron tests/e2e/passwords.js && electron tests/e2e/extras.js && electron tests/e2e/extensions.js && electron tests/e2e/extensions-again.js",
     "test": "npm run test:unit && npm run test:e2e",
     "icons": "node scripts/build-icons.js",
     "dist": "node scripts/dist.js",
