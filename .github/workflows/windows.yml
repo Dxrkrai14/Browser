@@ -27,11 +27,6 @@ jobs:
         run: |
           tag="v$(node -p "require('./package.json').version")"; echo "tag=$tag" >> "$GITHUB_OUTPUT"
           if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ] && gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then echo "::error::$tag is already published. Raise the version in package.json first."; exit 1; fi
-      - name: Temporary, find the split bar fault
-        shell: bash
-        continue-on-error: true
-        run: |
-          for i in 1 2 3 4 5 6 7 8; do echo "ROUND $i"; npx electron tests/e2e/tools.js 2>&1 | grep -E 'split view. side|drag|FAIL' || true; done
       - run: npm test
       - name: Real extensions from the Chrome Web Store (for information)
         run: npx electron tests/e2e/store.js

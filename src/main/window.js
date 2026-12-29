@@ -183,8 +183,11 @@ class Window {
   changed() {
     this.browser.saveSession(); if (this.pending || this.closed) return; this.pending = true;
     // The first change shows at once. While a page loads there are dozens a second, so later ones are gathered up.
-    const draw = () => { this.pending = false; this.drawn = Date.now(); if (this.closed) return; const s = this.state(); const key = JSON.stringify(s); if (key !== this.shown) { this.shown = key; this.send('state', s); } this.browser.extensions.sync(); };
+    const draw = () => this.draw();
     const since = Date.now() - (this.drawn || 0); if (since >= CALM) setImmediate(draw); else setTimeout(draw, CALM - since);
+  }
+  draw() {
+    if (!this.pending) return; this.pending = false; this.drawn = Date.now(); if (this.closed) return; const s = this.state(); const key = JSON.stringify(s); if (key !== this.shown) { this.shown = key; this.send('state', s); } this.browser.extensions.sync();
   }
   state() {
     const t = this.active; const { settings, bookmarks, downloads } = this.profile;
@@ -203,7 +206,8 @@ class Window {
     const site = t ? siteOf(t.url) : ''; if (!site || t.failed) return null; const { guard } = this.profile;
     return { on: guard.blocks(site), count: t.shield.count, popups: t.popups.length };
   }
-  send(name_, data) { if (!this.closed && !this.win.webContents.isDestroyed()) this.win.webContents.send('event', name_, data); }
+  /** A message about something on the toolbar, such as a new group, mustn't arrive before the thing itself. */
+  send(name_, data) { if (this.pending && (name_ === 'edit-group' || name_ === 'locked' || name_ === 'focus-address')) this.draw(); if (!this.closed && !this.win.webContents.isDestroyed()) this.win.webContents.send('event', name_, data); }
   sendOverlay(name_, data) { if (!this.closed && this.overlayUp && !this.overlay.webContents.isDestroyed()) this.overlay.webContents.send('event', name_, data); }
   openLink(url, newTab = false) { if (newTab || !this.active) this.addTab({ url, activate: false, wake: true, after: this.active, openerId: this.active?.id }); else { this.active.load(url); this.active.wc.focus(); } }
   focusAddress() { this.win.webContents.focus(); this.send('focus-address'); }

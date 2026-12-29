@@ -24,7 +24,7 @@ app.whenReady().then(async () => {
   const b = await until(() => running.browser, 'browser'); const w = await until(() => b.windows[0], 'window'); await w.ready; const { settings, rules, stats, blocker } = b.profile; const set = (k, v) => settings.set(k, v);
   const shot = async (n) => { if (!shots) return; await wait(450); execFileSync('import', ['-window', 'root', path.join(shots, `${n}.png`)]); };
   const open = async (url, win = w) => { win.active.load(url); await until(() => !win.active.loading && (win.active.failed || win.active.wc.getURL().startsWith(url.split('?')[0])), `open ${url}, at ${win.active.url}`); await wait(80); };
-  const pg = (js, win = w) => win.active.wc.executeJavaScript(js); const over = (js) => w.overlay.webContents.executeJavaScript(js); const ui = (js) => w.win.webContents.executeJavaScript(js);
+  const pg = (js, win = w) => win.active.wc.executeJavaScript(js); const over = (js) => w.overlay.webContents.executeJavaScript(js); const ui = async (js) => { while (w.pending && !w.closed) await wait(4); return w.win.webContents.executeJavaScript(js); }; /* after any redraw that's due */
   const load = (url) => pg(`fetch(${JSON.stringify(url)},{mode:'no-cors'}).then(()=>'loaded',()=>'blocked')`);
 
   await step('real lists: ads and trackers blocked, ordinary files not', async () => {
