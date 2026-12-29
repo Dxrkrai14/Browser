@@ -15,6 +15,7 @@ const { TOOLBAR } = require('../shared/defaults');
 const { OPTIONAL } = require('./menus');
 const { COLORS } = require('./tab-groups');
 const importer = require('./importer');
+const { idFrom: extensionId } = require('./extensions/store');
 const { KINDS } = require('../shared/file-kinds');
 const { generate, originOf: siteOrigin } = require('./passwords/vault');
 const { readLogins, writeLogins } = require('./passwords/csv');
@@ -32,7 +33,7 @@ const own = (c, fn) => { if (c.profile.private) throw new Error('Not available i
 
 const COMMANDS = {
   // --- the window's shell
-  look: ['shell overlay hint newtab settings history bookmarks downloads protection passwords', (c) => c.browser.look()],
+  look: ['shell overlay hint newtab settings history bookmarks downloads protection passwords extensions', (c) => c.browser.look()],
   ready: ['shell', (c) => c.window.state()],
   'sidebar.width': ['shell', (c, w) => c.profile.settings.set('layout.sidebar', Math.max(160, Math.min(420, Math.round(num(w)))))],
   'profiles.menu': ['shell', (c, a) => c.browser.menus.popup(c.window, c.browser.profiles.menu(c.window)[0].submenu, box(a))],
@@ -78,6 +79,21 @@ const COMMANDS = {
   'site.permission': ['overlay', (c, permission, allow) => { const o = originOf(c.window.active?.url); if (o) c.profile.permissions.set(o, str(permission), allow === null ? null : !!allow); }],
   'site.clear': ['overlay', async (c) => { const t = c.window.active; const o = originOf(t?.url); if (!/^https?:/.test(o)) return; await c.profile.clearSite(o); t.reload(); c.window.hideOverlay(); }],
   'site.trust': ['overlay', (c) => { const t = c.window.active; if (!t?.certError) return; c.browser.trustedCerts.add(t.certError.key); const { url } = t; t.certError = null; c.window.hideOverlay(); t.load(url); }],
+  // --- extensions
+  'extension.press': ['shell', (c, id, a) => c.browser.extensions.press(c.window, str(id), box(a))],
+  'extension.menu': ['shell', (c, id, a) => c.browser.extensions.buttonMenu(c.window, str(id), box(a))],
+  'extension.add': ['shell', async (c) => { const o = c.browser.extensions.offer(c.window); if (o?.have) c.browser.openInternal(c.window, 'extensions'); else if (o) try { await c.browser.extensions.install(c.window, o.id); } catch (e) { dialog.showMessageBox(c.window.win, { type: 'warning', message: 'The extension wasn’t added.', detail: e.message, buttons: ['OK'] }); } }],
+  'extensions.list': ['extensions', (c) => c.browser.extensions.page()],
+  'extensions.install': ['extensions', (c, text) => { const id = extensionId(str(text)); if (!id) throw new Error('Paste the address of an extension’s page in the Chrome Web Store'); return c.browser.extensions.install(c.window, id); }],
+  'extensions.file': ['extensions', async (c) => { const { filePaths } = await dialog.showOpenDialog(c.window.win, { title: 'Add an extension file', properties: ['openFile'], filters: [{ name: 'Chrome extension', extensions: ['crx'] }] }); return filePaths[0] ? c.browser.extensions.installFile(c.window, filePaths[0]) : null; }],
+  'extensions.folder': ['extensions', async (c) => { const { filePaths } = await dialog.showOpenDialog(c.window.win, { title: 'Choose the extension’s folder', properties: ['openDirectory'] }); return filePaths[0] ? c.browser.extensions.addFolder(c.window, filePaths[0]) : null; }],
+  'extensions.on': ['extensions', (c, id, on) => c.browser.extensions.setOn(str(id), !!on)],
+  'extensions.show': ['extensions', (c, id, on) => { const e = c.browser.extensions.get(str(id)); if (e) { e.shown = !!on; c.browser.extensions.save(); c.browser.refresh(); } }],
+  'extensions.options': ['extensions', (c, id) => c.browser.extensions.options(c.window, str(id))],
+  'extensions.reload': ['extensions', (c, id) => c.browser.extensions.reload(str(id))],
+  'extensions.remove': ['extensions', (c, id) => c.browser.extensions.remove(str(id))],
+  'extensions.agree': ['extensions', (c, id) => c.browser.extensions.agree(c.window, str(id))],
+  'extensions.update': ['extensions', (c) => c.browser.extensions.update()],
   'panel.logins': ['shell', (c, a) => c.browser.loginsPanel(c.window, box(a))],
   'login.pick': ['overlay', (c, id) => c.browser.autofill.pick(c.window.active, str(id))],
   'login.suggest': ['overlay', (c) => c.browser.autofill.suggest(c.window.active)],
@@ -185,14 +201,14 @@ const COMMANDS = {
   'settings.pickFolder': ['settings', async (c, kind) => { const { filePaths } = await dialog.showOpenDialog(c.window.win, { properties: ['openDirectory', 'createDirectory'], defaultPath: c.profile.downloads.folder() }); if (filePaths[0] && kind) c.profile.settings.set('downloads.folders', { ...c.profile.settings.get('downloads.folders'), [str(kind)]: filePaths[0] }); else if (filePaths[0]) c.profile.settings.set('downloads.folder', filePaths[0]); }],
   'settings.permission': ['settings', (c, origin, permission) => c.profile.permissions.set(str(origin), str(permission), null)],
   'settings.clearData': ['settings', (c, w) => c.profile.clearData({ from: w.hours ? Date.now() - num(w.hours) * 36e5 : 0, history: !!w.history, cookies: !!w.cookies, cache: !!w.cache, downloads: !!w.downloads, permissions: !!w.permissions })],
-  'settings.page': ['settings', (c, page) => { if (['protection', 'passwords'].includes(page)) c.browser.openInternal(c.window, page); }],
+  'settings.page': ['settings', (c, page) => { if (['protection', 'passwords', 'extensions'].includes(page)) c.browser.openInternal(c.window, page); }],
   'cookies.sites': ['settings', (c) => c.profile.cookieSites()],
   'cookies.remove': ['settings', (c, site) => c.profile.removeCookies(str(site))],
   'settings.licences': ['settings', (c) => c.window.addTab({ url: require('node:url').pathToFileURL(app.isPackaged ? require('node:path').join(process.resourcesPath, 'licences.html') : require('node:path').join(__dirname, '../../build/licences.html')).href })],
   'settings.openFolder': ['settings', (c) => shell.openPath(c.profile.dir)],
   'settings.makeDefault': ['settings', async () => { for (const p of ['http', 'https']) app.setAsDefaultProtocolClient(p); if (process.platform === 'win32') await shell.openExternal(`ms-settings:defaultapps?registeredAppUser=${encodeURIComponent(name)}`); return app.isDefaultProtocolClient('https'); }],
   // --- links on internal pages
-  open: ['newtab history bookmarks passwords', (c, url, o = {}) => c.window.openLink(openable(url), !!o.newTab)],
+  open: ['newtab history bookmarks passwords extensions', (c, url, o = {}) => c.window.openLink(openable(url), !!o.newTab)],
 };
 /** Empty the clipboard, unless something else has been copied since. */
 async function clearCopied(text) { try { if ((await clipboard.readText()) === text) await clipboard.clear(); } catch (e) { console.error('Clipboard not cleared:', e.message); } }

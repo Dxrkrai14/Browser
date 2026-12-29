@@ -11,12 +11,20 @@ const star = iconButton('star', 'Bookmark this page (Ctrl+D)', () => run('panel.
 const downloads = iconButton('download', 'Downloads', () => run('panel.downloads', below(downloads, 'right')), { id: 'downloads-button' });
 const menu = iconButton('ellipsis-vertical', 'Menu', () => { const r = menu.getBoundingClientRect(); run('menu.main', { x: r.left, y: r.bottom + 4 }); }, { id: 'menu-button', 'aria-haspopup': 'menu' });
 const act = (name, label, id) => iconButton(name, label, () => run('action', id));
-const ITEMS = { ...nav, address, downloads, 'new-tab': act('plus', 'New tab', 'new-tab'), find: act('search', 'Find in page', 'find'), print: act('printer', 'Print', 'print'), bookmarks: act('bookmark', 'Bookmarks', 'bookmarks'), history: act('clock', 'History', 'history'), protection: act('shield-check', 'Ad and tracker blocking', 'protection'), passwords: act('key-round', 'Passwords', 'passwords'), 'search-tabs': act('layers', 'Search tabs', 'search-tabs'), 'full-screen': act('maximize', 'Full screen', 'full-screen') };
+const ITEMS = { ...nav, address, downloads, 'new-tab': act('plus', 'New tab', 'new-tab'), find: act('search', 'Find in page', 'find'), print: act('printer', 'Print', 'print'), bookmarks: act('bookmark', 'Bookmarks', 'bookmarks'), history: act('clock', 'History', 'history'), protection: act('shield-check', 'Ad and tracker blocking', 'protection'), passwords: act('key-round', 'Passwords', 'passwords'), extensions: act('puzzle', 'Extensions', 'extensions'), 'search-tabs': act('layers', 'Search tabs', 'search-tabs'), 'full-screen': act('maximize', 'Full screen', 'full-screen') };
 const toolbar = $('#toolbar'), who = $('#who'); toolbar.append(menu); who.onclick = () => run('profiles.menu', { x: who.getBoundingClientRect().left, y: who.getBoundingClientRect().bottom + 6 });
 /** Put the buttons in the order chosen in Settings. The update notice, badges and menu always close the row. */
-let order = ''; function arrange(list) { const key = list.join(); if (key === order) return; order = key; const had = document.activeElement === input; for (const [k, el] of Object.entries(ITEMS)) if (!list.includes(k)) el.remove(); const first = $('#update'); for (const k of list) toolbar.insertBefore(ITEMS[k], first); if (had) input.focus(); }
+let order = ''; function arrange(list) { const key = list.join(); if (key === order) return; order = key; const had = document.activeElement === input; for (const [k, el] of Object.entries(ITEMS)) if (!list.includes(k)) el.remove(); const first = $('#offer'); for (const k of list) toolbar.insertBefore(ITEMS[k], first); if (had) input.focus(); }
 const login = iconButton('key-round', 'Saved logins for this site', () => run('panel.logins', below(login, 'right'))); $('#login').append(login); const shield = $('#shield'); shield.onclick = () => run('panel.shield', below(shield, 'right')); $('#private').append(icon('hat-glasses', 16), 'Private');
 $('#update').onclick = () => run('update.install'); $('#site').onclick = () => run('panel.site', below($('#site'), 'left')); $('#zoom').onclick = () => run('action', 'zoom-reset'); $('#revive').onclick = () => run('action', 'reload');
+$('#offer').onclick = () => run('extension.add');
+/** One button for each extension that has one. Kept in place between redraws, so a click is never lost. */
+const extras = new Map(); function drawExtensions(list) {
+  const ids = new Set(list.map((x) => x.id)); for (const [id, el] of extras) if (!ids.has(id)) { el.remove(); extras.delete(id); }
+  list.forEach((x, i) => { let b = extras.get(x.id); if (!b) { b = h('button', { class: 'icon-button extension', type: 'button', onclick: () => run('extension.press', x.id, below(b, 'right')), oncontextmenu: (e) => { e.preventDefault(); const p = below(b, 'left'); run('extension.menu', x.id, { x: p.x, y: p.y }); } }, h('span', { class: 'pic' }), h('span', { class: 'badge' })); extras.set(x.id, b); }
+    const key = JSON.stringify(x); if (b.key !== key) { b.key = key; b.title = x.title; b.setAttribute('aria-label', x.text ? `${x.title}, ${x.text}` : x.title); b.classList.toggle('off', !x.enabled); $('.pic', b).replaceChildren(x.icon ? h('img', { src: x.icon, alt: '', draggable: 'false' }) : icon('puzzle')); const n = $('.badge', b); n.hidden = !x.text; n.textContent = x.text; n.style.background = x.color; n.style.color = x.ink || (x.color ? '#fff' : ''); }
+    if ($('#extensions').children[i] !== b) $('#extensions').insertBefore(b, $('#extensions').children[i] || null); });
+}
 function below(el, align) { const r = el.getBoundingClientRect(); return { x: align === 'right' ? r.right : r.left, y: r.bottom + 6, align }; }
 
 // ---- address bar
@@ -86,7 +94,7 @@ function makeChip(id) {
   return { el, name };
 }
 function editGroup(id) { const c = chips.get(id); if (c) run('panel.group', id, below(c.el, 'left')); }
-const PAGE_ICON = { newtab: 'plus', settings: 'settings', history: 'clock', bookmarks: 'bookmark', downloads: 'download', protection: 'shield', passwords: 'key-round' };
+const PAGE_ICON = { newtab: 'plus', settings: 'settings', history: 'clock', bookmarks: 'bookmark', downloads: 'download', protection: 'shield', passwords: 'key-round', extensions: 'puzzle' };
 function drawTabs() {
   const ids = new Set(state.tabs.map((t) => t.id)); for (const [id, t] of tabEls) if (!ids.has(id)) { t.el.remove(); tabEls.delete(id); }
   const groups = new Map((state.groups || []).map((g) => [g.id, g])); for (const [id, c] of chips) if (!groups.has(id)) { c.el.remove(); chips.delete(id); }
@@ -124,6 +132,7 @@ function draw(s) {
   const [ic, text, label] = s.page === 'newtab' ? SITE.none : SITE[s.security]; const site = $('#site'); site.replaceChildren(icon(ic, 15), ...(text ? [text] : [])); site.title = label; site.setAttribute('aria-label', label); site.className = ['insecure', 'broken', 'harmful', 'nohttps'].includes(s.security) ? 'warn' : ''; site.disabled = s.page === 'newtab';
   star.classList.toggle('on', s.bookmarked); star.hidden = !s.canBookmark || !s.star; star.title = s.bookmarked ? 'Edit bookmark (Ctrl+D)' : 'Bookmark this page (Ctrl+D)';
   shield.hidden = !s.shield || (!s.showShield && !s.shield.popups); if (s.shield) { const { on, count, popups } = s.shield; const text = popups ? (popups === 1 ? 'Pop-up blocked' : `${popups} pop-ups blocked`) : count ? String(count) : ''; shield.replaceChildren(icon(on ? 'shield' : 'shield-off', 15), ...(text ? [text] : [])); shield.className = popups ? 'note' : on ? '' : 'off'; shield.title = on ? `${count} blocked on this page` : 'Blocking is off here'; shield.setAttribute('aria-label', shield.title); }
+  drawExtensions(s.extensions); const offer = $('#offer'); offer.hidden = !s.offer; if (s.offer) { offer.textContent = s.offer.busy ? 'Adding' : s.offer.have ? 'Added' : 'Add to this browser'; offer.disabled = s.offer.busy; }
   login.hidden = !s.login; $('#update').hidden = !s.update; $('#private').hidden = !s.private;
   const z = $('#zoom'); z.hidden = s.zoom === 100; z.textContent = `${s.zoom}%`;
   downloads.hidden = !s.hasDownloads; downloads.querySelector('progress')?.remove(); if (s.downloads.active) { const p = h('progress', { 'aria-label': 'Download progress' }); p.value = s.downloads.progress; downloads.append(p); }

@@ -45,7 +45,7 @@ class Window {
     for (const ev of ['resize', 'enter-full-screen', 'leave-full-screen', 'maximize', 'unmaximize']) this.win.on(ev, () => { this.layout(); this.changed(); });
     this.win.on('resize', () => { if (this.overlayState && !this.overlayState.sticky) this.hideOverlay(); });
     this.win.on('app-command', (_e, cmd) => { if (cmd === 'browser-backward') this.active?.back(); if (cmd === 'browser-forward') this.active?.forward(); });
-    this.win.on('focus', () => { browser.lastWindow = this; });
+    this.win.on('focus', () => { browser.lastWindow = this; if (profile === browser.profile) browser.extensions.tell('windows.onFocusChanged', this.win.id); });
     this.win.on('close', (e) => browser.windowClosing(this, e));
     this.win.on('closed', () => {
       this.closed = true; for (const p of this.prompts.splice(0)) p.answer(p.fallback);
@@ -169,7 +169,7 @@ class Window {
   // ---- state for the shell
   changed() {
     this.browser.saveSession(); if (this.pending || this.closed) return; this.pending = true;
-    setImmediate(() => { this.pending = false; if (!this.closed) this.send('state', this.state()); });
+    setImmediate(() => { this.pending = false; if (!this.closed) { this.send('state', this.state()); this.browser.extensions.sync(); } });
   }
   state() {
     const t = this.active; const { settings, bookmarks, downloads } = this.profile;
@@ -179,7 +179,7 @@ class Window {
     return {
       tabs: this.tabs.map((x) => x.tabState()), groups: this.groups, activeId: t?.id, url: page === 'newtab' ? '' : url, display: display(url), security: t?.security() || 'none', page,
       canBack: !!nav?.canGoBack(), canForward: !!nav?.canGoForward(), loading: !!t?.loading, crashed: !!t?.crashed, bookmarked: !!bookmarks.find(url), canBookmark: /^(https?|file):/.test(url),
-      update: this.browser.updater.state.status === 'ready', private: this.profile.private, shield: this.shieldState(t), login: this.browser.autofill.state(t), side, zoom: t?.wc ? Math.round(t.wc.getZoomFactor() * 100) : 100, toolbar: settings.get('layout.toolbar'), star: settings.get('layout.star'), showShield: settings.get('layout.shield'), linkBar: settings.get('layout.links') === 'bar', material: settings.get('appearance.material') !== 'none' && process.platform === 'win32', who: this.browser.profiles.badge(),
+      update: this.browser.updater.state.status === 'ready', private: this.profile.private, shield: this.shieldState(t), login: this.browser.autofill.state(t), extensions: this.browser.extensions.buttons(this), offer: this.browser.extensions.offer(this), side, zoom: t?.wc ? Math.round(t.wc.getZoomFactor() * 100) : 100, toolbar: settings.get('layout.toolbar'), star: settings.get('layout.star'), showShield: settings.get('layout.shield'), linkBar: settings.get('layout.links') === 'bar', material: settings.get('appearance.material') !== 'none' && process.platform === 'win32', who: this.browser.profiles.badge(),
       bar: showBar ? bookmarks.children(1).map((b) => ({ id: b.id, title: b.title, folder: b.url === null, favicon: b.url ? this.profile.favicons.get(b.url) : '' })) : null,
       downloads: downloads.summary(), hasDownloads: downloads.live.size > 0 || downloads.unseen, maximized: this.win.isMaximized(), fullscreen: this.win.isFullScreen(),
     };
@@ -229,7 +229,7 @@ class Window {
     const i = this.prompts.indexOf(p); if (i < 0) return; this.prompts.splice(i, 1); p.answer(value);
     if (this.overlayState?.promptId === p.id) this.hideOverlay(); this.nextPrompt();
   }
-  navigationStarted(tab) {
+  navigationStarted(tab) { if (tab === this.active && this.browser.extensions.popup?.window === this) this.browser.extensions.popup.close();
     for (const p of this.prompts.filter((x) => x.tab === tab && x.kind === 'permission')) this.settle(p, p.fallback);
     if (tab === this.active && this.overlayState && ['find', 'site', 'bookmark', 'shield', 'logins'].includes(this.overlayState.kind)) this.hideOverlay();
   }

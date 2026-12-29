@@ -33,6 +33,7 @@ const ACTIONS = [
   { id: 'history', label: 'History', keys: ['Ctrl+H'], run: (b, w) => b.openInternal(w, 'history') },
   { id: 'downloads', label: 'Downloads', keys: ['Ctrl+J'], run: (b, w) => b.openInternal(w, 'downloads') },
   { id: 'passwords', label: 'Passwords', keys: [], run: (b, w) => b.openInternal(w, 'passwords') },
+  { id: 'extensions', label: 'Extensions', keys: [], run: (b, w) => b.openInternal(w, 'extensions') },
   { id: 'protection', label: 'Ad and tracker blocking', keys: ['Ctrl+Shift+A'], run: (b, w) => b.openInternal(w, 'protection') },
   { id: 'clear-data', label: 'Clear browsing data', keys: ['Ctrl+Shift+Delete'], run: (b, w) => b.openInternal(w, 'settings', '#privacy') },
   { id: 'zoom-in', label: 'Zoom in', keys: ['Ctrl+=', 'Ctrl+Plus', 'Ctrl+numadd'], run: (b, w) => w.active?.zoom(1) },
@@ -73,7 +74,7 @@ class Actions {
     if (this.capturing) { // Settings is asking for a new shortcut
       if (['Control', 'Shift', 'Alt', 'Meta', 'AltGraph'].includes(input.key)) return; event.preventDefault(); const done = this.capturing; this.capturing = null; done(input.key === 'Escape' ? null : chord(input)); return;
     }
-    const a = this.reserved.get((chord(input) || '').toLowerCase()); if (!a) return;
+    const a = this.reserved.get((chord(input) || '').toLowerCase()); if (!a) { const c = chord(input); if (usable(c) && this.browser.extensions.key(c, window)) event.preventDefault(); return; }
     event.preventDefault(); if (!input.isAutoRepeat || /tab$/.test(a.id)) setImmediate(() => this.run(a.id, window));
   }
   /** The next key press, or null if cancelled or nothing is pressed for a while. */

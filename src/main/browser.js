@@ -8,6 +8,7 @@ const { Window } = require('./window');
 const { Actions } = require('./actions');
 const { Updater, windowsUpdater } = require('./updater');
 const { Menus } = require('./menus');
+const { Extensions } = require('./extensions');
 const { Autofill } = require('./passwords/autofill');
 const { registerCommands } = require('./commands');
 const { originOf } = require('./permissions');
@@ -26,7 +27,7 @@ class Browser {
     this.windows = []; this.closed = []; this.trustedCerts = new Set(); this.promptId = 0; this.lastWindow = null; this.restored = false; this.quitting = false;
     this.privateProfile = null; this.tabOf = (id) => { for (const w of this.windows) for (const t of w.tabs) if (t.wc?.id === id) return t; return null; };
     this.profile = new Profile(path.join(app.getPath('userData'), 'Profiles', 'Default'), this.tabOf);
-    this.profiles = new Profiles(app); this.autofill = new Autofill(this); this.idleAt = Date.now(); this.actions = new Actions(this); this.menus = new Menus(this); registerCommands(this);
+    this.profiles = new Profiles(app); this.autofill = new Autofill(this); this.idleAt = Date.now(); this.extensions = new Extensions(this); this.extensions.on('change', () => this.tell(['extensions'], 'extensions')); this.actions = new Actions(this); this.menus = new Menus(this); registerCommands(this);
     const { settings, bookmarks, blocker } = this.profile; this.setDns();
     nativeTheme.themeSource = settings.get('appearance.theme');
     settings.on('change', (key, value) => {
@@ -129,7 +130,7 @@ class Browser {
   }
   windowClosed(window) { this.windows = this.windows.filter((w) => w !== window);
     if (window.profile.private && !this.windows.some((w) => w.profile === window.profile)) { this.privateProfile = null; window.profile.close().catch((e) => console.error(e)); }
-    if (!this.quitting) this.saveSession(); }
+    if (!this.quitting) { this.saveSession(); this.extensions.sync(); } }
   showTab(id) { for (const w of this.windows) { const t = w.tabs.find((x) => x.id === id); if (t) { w.win.show(); w.win.focus(); w.activate(t); return; } } }
 
   // ---- session

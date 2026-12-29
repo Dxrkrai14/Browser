@@ -11,7 +11,7 @@ const RISKY = /\.(exe|msi|msix|appx|bat|cmd|com|scr|pif|ps1|vbs|vbe|js|jse|wsf|h
 class Downloads extends EventEmitter {
   constructor(profile) {
     super();
-    this.profile = profile; this.db = profile.db; this.live = new Map(); this.unseen = false;
+    this.profile = profile; this.db = profile.db; this.live = new Map(); this.expected = new Map(); /* files an extension asked for */ this.unseen = false;
     this.db.prepare("UPDATE downloads SET state='interrupted' WHERE state IN ('active','paused')").run();
     profile.session.on('will-download', (_e, item, wc) => this.start(item, wc));
   }
@@ -27,12 +27,13 @@ class Downloads extends EventEmitter {
     }
   }
   start(item, wc) {
-    let target = this.freePath(item.getFilename(), item.getMimeType()); const folder = path.dirname(target); const fresh = !fs.existsSync(folder);
+    const first = item.getURLChain()[0]; const want = this.expected.get(first); this.expected.delete(first);
+    let target = this.freePath(want?.name || item.getFilename(), item.getMimeType()); const folder = path.dirname(target); const fresh = !fs.existsSync(folder);
     if (fresh) try { fs.mkdirSync(folder, { recursive: true }); } catch { /* the engine reports the write error */ }
-    if (this.profile.settings.get('downloads.ask')) {
+    if (this.profile.settings.get('downloads.ask') || want?.ask) {
       const owner = wc && !wc.isDestroyed() ? BrowserWindow.fromWebContents(wc) : null;
       const picked = dialog.showSaveDialogSync(owner || BrowserWindow.getFocusedWindow() || undefined, { defaultPath: target });
-      if (!picked) { item.cancel(); if (fresh) try { fs.rmdirSync(folder); } catch { /* not empty, or never made */ } return; }
+      if (!picked) { item.cancel(); want?.started(null); if (fresh) try { fs.rmdirSync(folder); } catch { /* not empty, or never made */ } return; }
       target = picked;
     }
     try { fs.mkdirSync(path.dirname(target), { recursive: true }); } catch { /* the engine reports the write error */ }
@@ -47,7 +48,7 @@ class Downloads extends EventEmitter {
       try { this.db.prepare('UPDATE downloads SET state=?, received=?, total=? WHERE id=?').run(state, item.getReceivedBytes(), item.getTotalBytes(), id); } catch { return; }
       this.emit('done', { id, state, path: target }); this.changed();
     });
-    this.emit('start', { id, wc }); this.changed();
+    this.emit('start', { id, wc }); want?.started(id); this.changed();
   }
   changed() { this.emit('change'); }
   list(limit = 200) {

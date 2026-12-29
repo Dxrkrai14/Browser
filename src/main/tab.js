@@ -76,6 +76,7 @@ class Tab {
 
   listen() {
     const { wc } = this; const changed = () => this.window?.changed();
+    this.window.browser.extensions.watch(this);
     wc.on('did-start-loading', () => { this.loading = true; changed(); });
     wc.on('did-stop-loading', () => { this.loading = false; if (/^http/.test(wc.getURL())) this.identify(wc.getURL()); changed(); });
     wc.on('did-start-navigation', (e) => {

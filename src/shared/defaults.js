@@ -21,7 +21,7 @@ const ENGINES = [
   { id: 'ecosia', name: 'Ecosia', shortcut: '@e', url: 'https://www.ecosia.org/search?q=%s' },
 ];
 
-const TOOLBAR = ['back', 'forward', 'reload', 'home', 'address', 'new-tab', 'find', 'print', 'search-tabs', 'passwords', 'bookmarks', 'history', 'protection', 'full-screen', 'downloads'];
+const TOOLBAR = ['back', 'forward', 'reload', 'home', 'address', 'new-tab', 'find', 'print', 'search-tabs', 'passwords', 'extensions', 'bookmarks', 'history', 'protection', 'full-screen', 'downloads'];
 const KEYS = /^(?:(?:Ctrl|Alt|Shift)\+){0,3}(?:[A-Z0-9]|F(?:[1-9]|1\d|2[0-4])|Left|Right|Up|Down|Home|End|PageUp|PageDown|Insert|Delete|Tab|Space|Plus|[-=[\]\\;',./`#])$/;
 const GESTURE = /^[LRUD]{1,4}$/;
 const hex = (x) => typeof x === 'string' && /^#[0-9a-f]{6}$/i.test(x);

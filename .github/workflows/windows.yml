@@ -28,6 +28,10 @@ jobs:
           tag="v$(node -p "require('./package.json').version")"; echo "tag=$tag" >> "$GITHUB_OUTPUT"
           if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ] && gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then echo "::error::$tag is already published. Raise the version in package.json first."; exit 1; fi
       - run: npm test
+      - name: Real extensions from the Chrome Web Store (for information)
+        run: npx electron tests/e2e/store.js
+        continue-on-error: true
+        timeout-minutes: 8
       - run: npm run dist
       - name: Install, open, uninstall
         shell: pwsh

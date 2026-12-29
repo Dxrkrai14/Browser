@@ -55,6 +55,11 @@ const PANELS = {
     return h('form', { onsubmit: (e) => { e.preventDefault(); answer({ username: user.value }); } }, h('h2', {}, update ? 'Update password?' : 'Save password?'), h('p', { class: 'muted' }, host), h('label', { class: 'stack' }, 'User name', user), users.length ? h('datalist', { id: 'users' }, users.map((u) => h('option', { value: u }))) : null, h('label', { class: 'stack' }, 'Password', h('input', { class: 'field', value: '•'.repeat(Math.min(24, length)), disabled: true })),
       h('div', { class: 'actions' }, update ? null : h('button', { class: 'button left', type: 'button', onclick: () => answer({ never: true }) }, 'Never here'), button('Not now', () => answer(null)), button(update ? 'Update' : 'Save', null, 'primary', 'submit')));
   },
+  extension({ promptId, name, icon: pic, words, lacking = [], update, more }) {
+    const answer = (a) => run('prompt.answer', promptId, a); return [h('div', { class: 'who' }, pic ? h('img', { src: pic, alt: '', width: '32', height: '32' }) : icon('puzzle', 28), h('h2', {}, update ? `Update ${name}?` : more ? `${name} wants to do more` : `Add ${name}?`)),
+      words.length ? h('p', { class: 'muted' }, more ? 'It would also be able to:' : 'It will be able to:') : h('p', { class: 'muted' }, 'It doesn’t ask for access to any site.'), h('ul', { class: 'can' }, words.map((w) => h('li', {}, w))), lacking.length ? h('p', { class: 'muted' }, `This browser doesn’t have ${lacking.join(', ')}, so parts of it may not work.`) : null,
+      h('div', { class: 'actions' }, button(more ? 'Don’t allow' : 'Cancel', () => answer(false)), button(update ? 'Update' : more ? 'Allow' : 'Add extension', () => answer(true), 'primary'))];
+  },
   group({ group: g, colors, count }) {
     const name = h('input', { class: 'field', value: g.name, placeholder: 'Name this group', 'aria-label': 'Group name', maxlength: '60', oninput: () => run('group.edit', g.id, { name: name.value }), onkeydown: (e) => { if (e.key === 'Enter') close(); } }); setTimeout(() => name.select(), 30); const act = (what) => () => run('group.act', g.id, what);
     const dots = colors.map((c) => h('button', { type: 'button', class: `dot c-${c}`, title: c[0].toUpperCase() + c.slice(1), 'aria-label': `${c} colour`, 'aria-pressed': String(c === g.color), onclick: (e) => { run('group.edit', g.id, { color: c }); dots.forEach((d) => d.setAttribute('aria-pressed', String(d === e.currentTarget))); } }));
@@ -85,4 +90,4 @@ on('show', show); on('hide', () => { kind = null; panel.hidden = true; panel.rep
 on('select', (i) => [...panel.children].forEach((r, n) => r.setAttribute('aria-selected', String(n === i))));
 on('find-result', ({ at, of }) => { const o = $('output'); if (o) o.textContent = of ? `${at} of ${of}` : 'No match'; });
 on('downloads', async () => { if (kind === 'downloads') { const list = (await run('downloads.list')).slice(0, 6); if (kind === 'downloads') { panel.replaceChildren(...PANELS.downloads(list)); } } });
-addEventListener('keydown', (e) => { if (e.key === 'Escape' && !['permission', 'login', 'save-login'].includes(kind)) close(); });
+addEventListener('keydown', (e) => { if (e.key === 'Escape' && !['permission', 'login', 'save-login', 'extension'].includes(kind)) close(); });

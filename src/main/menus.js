@@ -20,7 +20,7 @@ class Menus {
       i('new-tab'), i('new-window'), i('private-window'), SEP,
       { label: 'Recently closed', enabled: closed.length > 0, submenu: closed },
       { label: 'Restore previous session', visible: b.profile.sessions.previous.length > 0 && !b.restored, click: () => b.restorePrevious() },
-      i('history'), i('bookmarks'), i('downloads'), i('passwords'), i('protection'), SEP,
+      i('history'), i('bookmarks'), i('downloads'), i('passwords'), i('extensions'), i('protection'), SEP,
       { label: `Zoom (${zoom}%)`, submenu: [i('zoom-in'), i('zoom-out'), i('zoom-reset')] }, i('full-screen'), SEP,
       i('search-tabs'), i('find'), i('print'), i('save-page'), { label: 'Developer', submenu: [i('devtools'), i('view-source')] }, SEP,
       ...b.profiles.menu(window), { label: 'Settings', click: () => b.openInternal(window, 'settings') }, { label: 'Exit', click: () => b.quit() },
@@ -77,6 +77,7 @@ class Menus {
     if (p.isEditable) group({ role: 'undo', enabled: p.editFlags.canUndo }, { role: 'redo', enabled: p.editFlags.canRedo }, SEP, { role: 'cut', enabled: p.editFlags.canCut }, { role: 'copy', enabled: p.editFlags.canCopy }, { role: 'paste', enabled: p.editFlags.canPaste }, { id: 'paste-plain', label: 'Paste as plain text', enabled: p.editFlags.canPaste, click: () => wc.pasteAndMatchStyle() }, { role: 'selectAll' });
     else if (p.selectionText.trim()) group({ role: 'copy' }, { id: 'search', label: `Search for “${short(p.selectionText)}”`, click: () => window.addTab({ url: searchUrl(engine, p.selectionText.trim()), after: tab, openerId: tab.id }) });
     if (!items.length) group({ label: 'Back', enabled: wc.navigationHistory.canGoBack(), click: () => tab.back() }, { label: 'Forward', enabled: wc.navigationHistory.canGoForward(), click: () => tab.forward() }, { label: 'Reload', click: () => tab.reload() }, SEP, this.item('bookmark', window), this.item('save-page', window), this.item('print', window), this.item('view-source', window));
+    group(...b.extensions.menus.forPage(tab, p));
     group({ id: 'inspect', label: 'Inspect', click: () => wc.inspectElement(p.x, p.y) });
     const off = new Set(b.profile.settings.get('menu.hidden')); const kept = items.filter((x) => !off.has(x.id));
     const tidy = kept.filter((x, i) => x.type !== 'separator' || (i > 0 && i < kept.length - 1 && kept[i + 1].type !== 'separator')); if (tidy.length) this.popup(window, tidy);

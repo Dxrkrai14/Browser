@@ -28,10 +28,11 @@ const running = {};
 if (!app.requestSingleInstanceLock()) app.quit();
 else {
   app.on('second-instance', (_e, argv, cwd) => { const urls = urlsFromArgs(argv.slice(1), cwd); if (urls.length) running.browser?.openExternal(urls); else running.browser?.openWindow(); });
-  app.whenReady().then(() => {
+  app.whenReady().then(async () => {
     const { defaultSession } = require('electron').session; serveInternalPages(defaultSession, { shell: true });
     defaultSession.setPermissionRequestHandler((_w, _p, done) => done(false));
-    running.browser = new Browser(); running.browser.start(urlsFromArgs(process.argv.slice(app.isPackaged ? 1 : 2)));
+    running.browser = new Browser(); await Promise.race([running.browser.extensions.start(), new Promise((r) => setTimeout(r, 6000))]); // so that tabs coming back have their extensions
+    running.browser.start(urlsFromArgs(process.argv.slice(app.isPackaged ? 1 : 2)));
   }).catch((e) => { dialog.showErrorBox(`${name} couldn’t start`, e.stack || String(e)); app.exit(1); });
   let done = false;
   app.on('before-quit', () => running.browser?.freezeSession());

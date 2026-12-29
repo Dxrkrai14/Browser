@@ -5,7 +5,7 @@ const fs = require('node:fs/promises');
 const path = require('node:path');
 const { scheme } = require('../shared/brand');
 const UI = path.join(__dirname, '..', 'ui');
-const PAGES = new Set(['newtab', 'settings', 'history', 'bookmarks', 'downloads', 'protection', 'passwords']);
+const PAGES = new Set(['newtab', 'settings', 'history', 'bookmarks', 'downloads', 'protection', 'passwords', 'extensions']);
 const SHELL = new Set(['shell', 'overlay', 'hint']); // the window's own interface; never opens in a tab
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.woff2': 'font/woff2', '.svg': 'image/svg+xml' };
 const HEADERS = {

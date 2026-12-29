@@ -1,0 +1,28 @@
+'use strict';
+// Installs real extensions from the real Chrome Web Store and reports what each one does here. It depends on other
+// people's servers, so it informs and never fails a release. The findings are kept in docs/EXTENSIONS.md.
+const { app } = require('electron'); const fs = require('node:fs'); const os = require('node:os'); const path = require('node:path'); process.env.BROWSER_DATA = fs.mkdtempSync(path.join(os.tmpdir(), 'browser-store-')); const running = require('../../src/main/index.js');
+const wait = (ms) => new Promise((r) => setTimeout(r, ms)); async function until(fn, ms = 20000) { const end = Date.now() + ms; while (Date.now() < end) { try { const v = await fn(); if (v) return v; } catch { /* not yet */ } await wait(250); } return null; } const quick = (p, ms = 60000) => Promise.race([p, wait(ms).then(() => { throw new Error('took too long'); })]);
+const text = (n) => `(document.body.innerText||'').replace(/\\s+/g,' ').slice(0,${n})`;
+const LIST = [
+  ['Return YouTube Dislike', 'gebbhagfogifgggkldgodflihgfeippi', 'https://www.youtube.com/watch?v=jNQXAC9IVRw', `(()=>{const b=document.querySelector('dislike-button-view-model');return JSON.stringify({page:document.title,count:b&&b.innerText.trim(),bar:!!document.querySelector('#return-youtube-dislike-bar-container,.ryd-tooltip')})})()`],
+  ['RoPro', 'adbacgifemdbhdkfppmeilbgppmhaobf', 'https://www.roblox.com/games/920587237/Adopt-Me', `JSON.stringify({page:document.title,signs:[...new Set([...document.querySelectorAll('[class*=ropro i],[id*=ropro i],[src*="${'adbacgifemdbhdkfppmeilbgppmhaobf'}"]')].map(e=>e.id||String(e.className).slice(0,40)))].slice(0,12),n:document.querySelectorAll('[class*=ropro i],[id*=ropro i]').length})`],
+  ['BTRoblox', 'hbkpclpemjeibhioopcebchdmohaieln', 'https://www.roblox.com/games/920587237/Adopt-Me', `JSON.stringify({page:document.title,n:document.querySelectorAll('[class*=btr i],[id*=btr i]').length})`],
+  ['Dark Reader', 'eimadpbcbfnmbkopoojfekhnkhdbieeh', 'https://en.wikipedia.org/wiki/Harbour', `JSON.stringify({mode:document.documentElement.getAttribute('data-darkreader-mode'),back:getComputedStyle(document.body).backgroundColor})`],
+  ['SponsorBlock', 'mnjggcdmjocbbbhaepdhchncahnbgone', 'https://www.youtube.com/watch?v=jNQXAC9IVRw', `JSON.stringify({page:document.title,n:document.querySelectorAll('[class*=sponsorSkip i],[id*=sponsorblock i],#previewbar').length})`],
+  ['uBlock Origin Lite', 'ddkjiahejlhfcafbddmgiahcphecmpfh', 'https://example.com/', `document.title`],
+  ['Bitwarden', 'nngceckbapebfimnlniiiahkandclblb', 'https://example.com/', `document.title`],
+];
+app.whenReady().then(async () => {
+  const b = await until(() => running.browser); const w = await until(() => b.windows[0]); await w.ready; const X = b.extensions; X.ask = async (_w, d) => { console.log(`     asks: ${d.words.join('; ') || 'nothing'}${d.lacking?.length ? `. Not here: ${d.lacking.join(', ')}` : ''}`); return true; };
+  for (const [name, id, url, look] of LIST) {
+    console.log(`\n${name}`); try {
+      await quick(X.install(w, id)); const e = X.get(id); console.log(`     version ${e.version}, running: ${X.on(id)}, permissions: ${[...(e.manifest.permissions || [])].join(' ')} | optional: ${(e.manifest.optional_permissions || []).join(' ')} | sites: ${[...(e.manifest.host_permissions || [])].slice(0, 8).join(' ')}`);
+      await wait(3000); const t = w.addTab({ url }); await until(() => !t.loading && t.wc.getURL().startsWith('http')); await wait(9000); console.log(`     page: ${await quick(t.wc.executeJavaScript(look), 9000)}`);
+      if (X.api.action(id).on) { X.press(w, id, null); const p = X.popup; const seen = p && await until(async () => { const s = await p.wc.executeJavaScript(text(160)); return s.trim().length > 3 && s; }, 9000); console.log(`     button: ${p ? `opens ${JSON.stringify(p.view.getBounds())} ${seen || '(no words)'}` : 'acts without a popup'}`); X.popup?.close(); }
+      console.log(`     problems: ${(X.errors.get(id) || []).map((m) => m.slice(0, 260)).join(' || ') || 'none reported'}`); console.log(`     tabs it opened: ${w.tabs.filter((x) => x !== t && !x.url.startsWith('browser:')).map((x) => x.url.slice(0, 90)).join(' ') || 'none'}`);
+      for (const x of [...w.tabs]) if (!x.url.startsWith('browser:')) x.close(); await wait(400); await X.remove(id);
+    } catch (e) { console.log(`     not checked: ${e.message}`); if (X.get(id)) await X.remove(id).catch(() => {}); }
+  }
+  process.exit(0);
+}).catch((e) => { console.error(e); process.exit(0); });

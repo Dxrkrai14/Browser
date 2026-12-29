@@ -54,7 +54,7 @@ class Profile {
     if (downloads) this.downloads.clearList(from);
     if (permissions) this.permissions.clear();
     // The engine can't delete cookies or cache by date, so the settings page says these are always cleared in full.
-    if (cookies) await this.session.clearStorageData({ storages: ['cookies', 'filesystem', 'indexdb', 'localstorage', 'serviceworkers', 'cachestorage'] });
+    if (cookies) await this.session.clearStorageData({ storages: ['cookies', 'filesystem', 'indexdb', 'localstorage', 'serviceworkers', 'cachestorage'] }); if (cookies) await this.afterClear?.(); // that also stopped extensions' background parts
     if (cache) { await this.session.clearCache(); await this.session.clearCodeCaches({}); await this.session.clearHostResolverCache(); }
   }
   async clearSite(origin) {
@@ -68,7 +68,7 @@ class Profile {
     }
   }
   async close() {
-    this.downloads.stopAll(); this.blocker.close();
+    this.afterClear = null; this.downloads.stopAll(); this.blocker.close();
     const wipe = Object.fromEntries(this.settings.get('privacy.clearOnExit').map((k) => [k, true]));
     await this.clearData(wipe).catch((e) => console.error('Clearing on exit failed:', e.message)); if (wipe.history) this.sessions.saveNow([]);
     this.stats.flush(); this.session.flushStorageData();
