@@ -35,7 +35,8 @@ function show() {
 function edit(onoff) { editing = onoff; address.classList.toggle('editing', onoff); if (!onoff) { rows = 0; show(); } }
 input.addEventListener('focus', () => { clearTimeout(closing); edit(true); setTimeout(() => input.select()); });
 input.addEventListener('blur', () => { edit(false); closing = setTimeout(() => run('omnibox.close'), 120); }); // leaves time for a click on a suggestion
-input.addEventListener('input', async (e) => {
+let keyed = 0; // how many times the text has been changed
+input.addEventListener('input', async (e) => { keyed++;
   typed = input.value; selected = 0; const asked = typed; const r = address.getBoundingClientRect();
   const res = await run('omnibox.query', typed, { x: r.left, y: r.bottom + 4, width: r.width }); if (input.value !== asked) return;
   rows = res.rows; texts = res.texts || [];
@@ -50,8 +51,8 @@ input.addEventListener('keydown', (e) => {
 });
 address.addEventListener('submit', (e) => { e.preventDefault(); });
 async function go(newTab) {
-  const text = input.value; const useRow = rows > 0 && (selected > 0 || text === typed || input.selectionStart < text.length); rows = 0;
-  await (useRow ? run('omnibox.pick', selected, { newTab, text }) : run('omnibox.submit', text, { newTab })); input.blur();
+  const text = input.value; const before = keyed; const useRow = rows > 0 && (selected > 0 || text === typed || input.selectionStart < text.length); rows = 0;
+  await (useRow ? run('omnibox.pick', selected, { newTab, text }) : run('omnibox.submit', text, { newTab })); if (keyed === before) input.blur(); // unless something new is already being typed
 }
 
 // ---- tabs

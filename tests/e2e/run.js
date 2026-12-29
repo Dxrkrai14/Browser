@@ -65,7 +65,7 @@ app.whenReady().then(async () => {
   await step('clearing data', async () => { await b.profile.clearData({ history: true, cookies: true, cache: true, downloads: true, permissions: true }); assert.equal(b.profile.history.list().length, 0); assert.equal(b.profile.downloads.list().length, 0); });
   process.on('exit', () => { // the real quit path, checked once the application has finished
     try { const s = JSON.parse(fs.readFileSync(path.join(data, 'Profiles/Default/session.json'))); assert.ok(s.windows[0].tabs.length > 40); console.log('ok   open tabs are saved on exit'); } catch (e) { failed++; console.log('FAIL open tabs are saved on exit', e.message); }
-    console.log(failed ? `\n${failed} failed` : '\nAll passed'); process.exitCode = failed ? 1 : 0;
+    console.log(failed ? `\n${failed} failed` : '\nAll passed'); process.reallyExit(failed ? 1 : 0); // the application's own exit code would hide a failure
   });
-  b.quit();
+  if (process.env.FAIL_ON_PURPOSE) failed++; b.quit();
 }).catch((e) => { console.error(e); process.exit(1); });

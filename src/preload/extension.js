@@ -9,6 +9,7 @@ if (worker || location.protocol === 'chrome-extension:') {
 function setUp(host, worker) {
   const chrome = globalThis.chrome; if (!chrome?.runtime?.id) return; const manifest = chrome.runtime.getManifest(); const names = new Set([...(manifest.permissions || []), ...(manifest.optional_permissions || [])]);
   const events = new Map();
+  const spaces = [chrome, globalThis.browser].filter((x, i, a) => x && typeof x === 'object' && x.runtime?.id && a.indexOf(x) === i); // newer engines offer the same features as `browser` too
   class Event {
     constructor(name, fits) { this.name = name; this.list = new Map(); this.fits = fits; events.set(name, this); }
     addListener(fn, filter) { if (!this.list.size) host.listen(this.name); this.list.set(fn, filter); } removeListener(fn) { this.list.delete(fn); } hasListener(fn) { return this.list.has(fn); } hasListeners() { return this.list.size > 0; }
@@ -20,7 +21,7 @@ function setUp(host, worker) {
   const answer = (promise, back) => { if (typeof back !== 'function') return promise; promise.then((v) => back(v), (e) => { try { Object.defineProperty(chrome.runtime, 'lastError', { configurable: true, get: () => ({ message: e.message }) }); } catch { /* the engine keeps its own */ } try { back(); } finally { try { delete chrome.runtime.lastError; } catch { /* as above */ } } }); return undefined; };
   const fn = (name, change = (a) => a) => (...args) => { const back = typeof args.at(-1) === 'function' ? args.pop() : null; return answer((async () => send(name, await change(args)))(), back); };
   const all = (space, list) => Object.fromEntries(list.split(' ').map((k) => [k, fn(`${space}.${k}`)])); const on = (space, list, fits) => Object.fromEntries(list.split(' ').map((k) => [k, new Event(`${space}.${k}`, fits)]));
-  const add = (name, api, base = chrome[name]) => { const whole = {}; for (const k of Object.keys(base || {})) if (!(k in api)) whole[k] = base[k]; Object.defineProperty(chrome, name, { value: Object.assign(whole, api), enumerable: true, configurable: false, writable: false }); }; // fixed, because the engine rebuilds its own chrome.* from time to time
+  const add = (name, api, base = chrome[name]) => { const whole = {}; for (const k of Object.keys(base || {})) if (!(k in api)) whole[k] = base[k]; const value = Object.assign(whole, api); for (const s of spaces) Object.defineProperty(s, name, { value, enumerable: true, configurable: false, writable: false }); }; // fixed, because the engine rebuilds its own chrome.* from time to time
 
   const png = async (d) => { const c = new OffscreenCanvas(d.width, d.height); c.getContext('2d').putImageData(d, 0, 0); const b = new Uint8Array(await (await c.convertToBlob({ type: 'image/png' })).arrayBuffer()); let s = ''; for (let i = 0; i < b.length; i += 8192) s += String.fromCharCode(...b.subarray(i, i + 8192)); return `data:image/png;base64,${btoa(s)}`; };
   const icon = async ([d = {}]) => { const o = { tabId: d.tabId }; if (d.imageData) { const pick = d.imageData.data ? d.imageData : d.imageData[Math.max(...Object.keys(d.imageData).map(Number))]; o.image = await png(pick); } else if (d.path) { const p = typeof d.path === 'string' ? d.path : d.path[Math.max(...Object.keys(d.path).map(Number))]; o.path = new URL(p, worker || String(p).startsWith('/') ? `chrome-extension://${chrome.runtime.id}/` : location.href).pathname; } return [o]; };
@@ -44,5 +45,5 @@ function setUp(host, worker) {
   add('extension', { getViews: () => (worker ? [] : [globalThis]), isAllowedIncognitoAccess: (b) => answer(Promise.resolve(false), b), isAllowedFileSchemeAccess: (b) => answer(Promise.resolve(false), b) });
   // Changed in place: the engine reports errors on this very object.
   // It never says that an extension was installed or that the browser started, so those two events are ours as well.
-  for (const [k, value] of Object.entries({ ...on('runtime', 'onInstalled onStartup'), openOptionsPage: fn('runtime.openOptionsPage'), setUninstallURL: (_u, b) => answer(Promise.resolve(), b) })) Object.defineProperty(chrome.runtime, k, { value, configurable: false, enumerable: true, writable: false });
+  for (const [k, value] of Object.entries({ ...on('runtime', 'onInstalled onStartup'), openOptionsPage: fn('runtime.openOptionsPage'), setUninstallURL: (_u, b) => answer(Promise.resolve(), b) })) for (const s of spaces) Object.defineProperty(s.runtime, k, { value, configurable: false, enumerable: true, writable: false });
 }
