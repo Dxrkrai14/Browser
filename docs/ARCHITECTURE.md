@@ -23,6 +23,8 @@ main process (src/main)            owns windows, profile, storage, every decisio
  └─ one WebContentsView per tab    websites and browser:// pages: each site in its own sandboxed process
 ```
 
+- **Kept light.** Panels and the link bubble are opened by the shell page, so the whole interface is one process. The blocker's rules are read by the first request that needs them (or 250 ms after the window shows), never after a page has loaded unblocked. The toolbar redraws at most every 40 ms and only when something changed. Extension code is added to pages only once an extension is installed. The browser's own code is kept in compiled form in the data folder (`Compiled`). `node tests/bench/compare.js <older version>` measures any two versions against each other.
+- **Sites stay in separate processes.** One process per site for all its tabs saves memory, but a busy tab then freezes the others, so it is a setting (`tabs.share`) and off.
 - **Sleeping tabs.** A restored tab is only a title and a Back/Forward list until it is opened. Stage 4 suspension reuses this path (`Tab.snapshot` and `Tab.wake`).
 - **Layout.** The shell measures its own space and reports it (`inset`). Side tabs and movable toolbars therefore need only page layout work, not window code.
 - **Profile = one object, one folder.** `Profile` owns the engine session, database and settings. More profiles means more instances.

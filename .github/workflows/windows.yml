@@ -11,7 +11,7 @@ permissions:
 jobs:
   build:
     runs-on: windows-latest
-    timeout-minutes: 40
+    timeout-minutes: 55
     outputs:
       tag: ${{ steps.version.outputs.tag }}
     steps:
@@ -32,6 +32,11 @@ jobs:
         run: npx electron tests/e2e/store.js
         continue-on-error: true
         timeout-minutes: 8
+      - name: Speed and memory against 0.9.0 (for information)
+        shell: bash
+        run: git fetch -q --depth 1 origin 3978df3049d9a51cec68bdd4231f8a5dcf3af7d6 && mkdir -p .old && git archive 3978df3049d9a51cec68bdd4231f8a5dcf3af7d6 src package.json | tar x -C .old && node tests/bench/compare.js .old; rm -rf .old
+        continue-on-error: true
+        timeout-minutes: 14
       - run: npm run dist
       - name: Install, open, uninstall
         shell: pwsh

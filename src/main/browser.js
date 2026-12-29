@@ -1,6 +1,6 @@
 'use strict';
 const { app, dialog, nativeTheme, screen, systemPreferences, nativeImage, powerMonitor } = require('electron');
-const path = require('node:path');
+const path = require('node:path'); const os = require('node:os');
 const fs = require('node:fs');
 const { pathToFileURL } = require('node:url');
 const { Profile, PrivateProfile } = require('./profile');
@@ -47,7 +47,7 @@ class Browser {
     blocker.on('change', () => this.tell(['protection'], 'lists')); blocker.on('rebuilt', () => this.tell(['protection'], 'lists'));
     const { vault } = this.profile; vault.on('change', () => { this.windows.forEach((w) => w.tabs.forEach((t) => { if (t.login) t.login.list = vault.match(t.login.origin).map((e) => e.id); })); this.refresh(); this.tell(['passwords'], 'passwords'); });
     for (const ev of ['lock-screen', 'suspend']) powerMonitor.on(ev, () => vault.lock());
-    this.attach(this.profile); this.sleeper = setInterval(() => { this.sleepIdle(); this.lockIdle(); }, 60000); this.sleeper.unref?.();
+    this.attach(this.profile); this.sleeper = setInterval(() => { this.sleepIdle(); this.sleepForMemory(); this.lockIdle(); }, 60000); this.sleeper.unref?.();
     this.updater = new Updater(settings, windowsUpdater({ app })); this.updater.on('change', () => { this.refresh(); this.tell(['settings'], 'update'); });
   }
   /** Connect a profile's downloads and permission questions to the windows showing it. */
@@ -103,7 +103,7 @@ class Browser {
   openWindow({ urls = [`${scheme}://newtab/`], ...options } = {}) {
     const near = this.focusedWindow();
     if (!options.bounds && near && !near.win.isMaximized()) { const b = near.win.getNormalBounds(); options.bounds = { x: b.x + 28, y: b.y + 28, width: b.width, height: b.height }; }
-    const w = new Window(this, options); this.windows.push(w); this.lastWindow = w;
+    const w = new Window(this, options); w.ready.then(() => setTimeout(() => { if (!w.closed) this.profile.blocker.ensure(); }, 250)); /* ready for the first page */ setTimeout(() => require('node:module').flushCompileCache?.(), 5000).unref?.(); this.windows.push(w); this.lastWindow = w;
     urls.forEach((url, i) => w.addTab({ url, activate: i === 0 })); return w;
   }
   openPrivate(urls) {
@@ -157,6 +157,8 @@ class Browser {
   loginsPanel(window, anchor) { const t = window.active; if (!this.autofill.live(t)) { this.openInternal(window, 'passwords'); return; } this.autofill.show(t, { ...anchor, width: 320 }); }
   /** Side by side with the tab used just before this one, or a new one. Again to undo. */
   toggleSplit(window) { const t = window.active; if (!t) return; if (window.beside(t)) { window.unsplit(); return; } const other = window.tabs.filter((x) => x !== t && !window.groups.find((g) => g.id === x.group)?.collapsed).sort((a, b) => b.lastUsed - a.lastUsed)[0] || window.addTab({ activate: false, wake: true, after: t }); window.splitWith(other); }
+  /** When less than a tenth of memory is free, the tab unused longest goes to sleep, one a minute. */
+  sleepForMemory(free = os.freemem() / os.totalmem(), now = Date.now()) { if (free > 0.1 || !this.profile.settings.get('tabs.spareMemory')) return; const t = this.windows.flatMap((w) => w.tabs).filter((x) => now - x.lastUsed > 5 * 60000 && x.canSleep()).sort((a, b) => a.lastUsed - b.lastUsed)[0]; t?.sleep(); }
   sleepIdle(now = Date.now()) { const after = this.profile.settings.get('tabs.sleepAfter'); if (after) for (const w of this.windows) for (const t of w.tabs) if (now - t.lastUsed > after * 60000) t.sleep(); }
   /** Every open tab of this window's profile, most recently used first, and what was closed lately. */
   tabsPanel(window) {

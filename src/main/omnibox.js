@@ -26,6 +26,7 @@ class Omnibox {
         const url = new URL(hit.url).origin + '/'; const known = ranked.find((r) => r.url === url);
         rows[0] = { type: 'go', url, title: complete, detail: known?.title || 'Go to this address', favicon: profile.favicons.get(url) };
         if (first.type === 'search') rows.push(first);
+        if (profile.settings.get('search.headStart') && !profile.private && url.startsWith('https:') && this.warmed !== url) { this.warmed = url; profile.session.preconnect({ url, numSockets: 1 }); }
       }
     }
     for (const w of browser.windows.filter((x) => x.profile === profile)) for (const t of w.tabs) {

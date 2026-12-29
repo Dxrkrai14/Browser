@@ -78,7 +78,7 @@ class Tab {
     const { wc } = this; const changed = () => this.window?.changed();
     this.window.browser.extensions.watch(this); wc.on('focus', () => { const w = this.window; if (w && w.active !== this && w.shows(this)) w.activate(this, { focus: false }); }); // the other half of a split view
     wc.on('did-start-loading', () => { this.loading = true; changed(); });
-    wc.on('did-stop-loading', () => { this.window?.browser.tools.look(this); this.loading = false; if (/^http/.test(wc.getURL())) this.identify(wc.getURL()); changed(); });
+    wc.on('did-stop-loading', () => { this.window?.browser.tools.lookSoon(this); this.loading = false; if (/^http/.test(wc.getURL())) this.identify(wc.getURL()); changed(); });
     wc.on('did-start-navigation', (e) => {
       if (e.isMainFrame && !e.isSameDocument) {
         this.readable = false; this.popups = []; this.login = null; this.window?.hideOverlay('logins');

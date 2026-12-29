@@ -2,13 +2,16 @@
 const { app, protocol, dialog } = require('electron');
 const path = require('node:path'); const fs = require('node:fs');
 const { name, appId, scheme, dataFolder, oldDataFolder, stubScheme } = require('../shared/brand');
+const base = process.env.BROWSER_DATA ? path.resolve(process.env.BROWSER_DATA) : ownDataFolder();
+// Keep the compiled form of the browser's own code, so later starts skip that work.
+try { require('node:module').enableCompileCache?.(path.join(base, 'Compiled')); } catch { /* only slower */ }
 const { plainUserAgent } = require('./profile'); const { setTrueUserAgent } = require('./privacy/identity');
 const { serveInternalPages } = require('./internal-pages');
 const { Browser, urlsFromArgs } = require('./browser');
 const { profileFromArgs, profileFolder, MAIN } = require('./profiles');
 
 app.setName(name);
-app.profileBase = process.env.BROWSER_DATA ? path.resolve(process.env.BROWSER_DATA) : ownDataFolder(); app.profileId = profileFromArgs(process.argv);
+app.profileBase = base; app.profileId = profileFromArgs(process.argv);
 if (!profileFolder(app.profileBase, app.profileId)) app.profileId = MAIN; // it was deleted
 app.setPath('userData', profileFolder(app.profileBase, app.profileId)); app.setAppUserModelId(app.profileId === MAIN ? appId : `${appId}.${app.profileId}`); // separate taskbar button
 
@@ -22,6 +25,7 @@ function ownDataFolder() {
 }
 setTrueUserAgent(app.userAgentFallback); app.userAgentFallback = plainUserAgent();
 app.enableSandbox();
+try { if (JSON.parse(fs.readFileSync(path.join(app.getPath('userData'), 'Profiles', 'Default', 'settings.json'), 'utf8'))['tabs.share'] === true) app.commandLine.appendSwitch('process-per-site'); } catch { /* no settings yet */ }
 protocol.registerSchemesAsPrivileged([{ scheme, privileges: { standard: true, secure: true, supportFetchAPI: false, corsEnabled: false } }, { scheme: stubScheme, privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true } }]);
 
 const running = {};

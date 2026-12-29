@@ -28,7 +28,7 @@ const icons = (c, rows) => rows.map((r) => ({ ...r, favicon: r.url ? c.profile.f
 const openable = (u) => { str(u); if (!/^(https?|file|ftp|chrome-extension):/i.test(u) && !PAGES.has(new URL(u).host)) throw new Error('That address can’t be opened from here'); return u; };
 
 /** The computer's region if dates can be written for it, or nothing. */
-const region = (tag) => { try { return Intl.DateTimeFormat.supportedLocalesOf(tag)[0] || ''; } catch { return ''; } };
+let place = null; const region = (tag) => (place ??= regionFor(tag)); const regionFor = (tag) => { try { return Intl.DateTimeFormat.supportedLocalesOf(tag)[0] || ''; } catch { return ''; } };
 const tabFrom = (c) => c.tab || c.window.active;
 const own = (c, fn) => { if (c.profile.private) throw new Error('Not available in a private window'); return fn(c.profile.widgets); };
 
@@ -241,8 +241,8 @@ function identify(browser, event) {
   if (u.protocol !== `${scheme}:`) return null;
   for (const window of browser.windows) {
     if (window.win.webContents === event.sender) return u.host === 'shell' ? { window, page: 'shell' } : null;
-    if (window.hint?.webContents === event.sender) return u.host === 'hint' ? { window, page: 'hint' } : null;
-    if (window.overlay.webContents === event.sender) return u.host === 'overlay' ? { window, page: 'overlay' } : null;
+    if (window.hint?.webContents === event.sender) return u.host === 'shell' ? { window, page: 'hint' } : null;
+    if (window.overlay?.webContents === event.sender) return u.host === 'shell' ? { window, page: 'overlay' } : null;
     const tab = window.tabs.find((t) => t.wc === event.sender); if (tab) return PAGES.has(u.host) ? { window, page: u.host, tab } : null;
   }
   return null;

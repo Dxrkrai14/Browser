@@ -48,7 +48,10 @@ const SETTINGS = {
   'appearance.css': { default: '', valid: text(100000) },
   'appearance.material': { default: 'none', valid: oneOf('none', 'mica', 'acrylic') }, // see-through frame, Windows 11 only
   'themes.saved': { default: [], valid: (x) => Array.isArray(x) && x.length <= 50 && x.every(theme) && new Set(x.map((t) => t.name)).size === x.length },
-  'tabs.sleepAfter': { default: 0, valid: whole(0, 1440) }, // minutes unused before a tab sleeps; 0 is never
+  'search.headStart': { default: false, valid: bool }, // connect to an address while it's still being typed
+  'tabs.spareMemory': { default: true, valid: bool }, // sleep tabs sooner when the computer is short of memory
+  'tabs.share': { default: false, valid: bool }, // one process for all tabs of a site; read at start by index.js
+  'tabs.sleepAfter': { default: 30, valid: whole(0, 1440) }, // minutes unused before a tab sleeps; 0 is never
   'tabs.neverSleep': { default: [], valid: (x) => Array.isArray(x) && x.length <= 200 && x.every((s) => typeof s === 'string' && /^[^\s/]{1,200}$/.test(s)) },
   'layout.sidebar': { default: 232, valid: whole(160, 420) },
   'layout.toolbar': { default: ['back', 'forward', 'reload', 'address', 'downloads'], valid: (x) => Array.isArray(x) && x.includes('address') && x.every((i) => TOOLBAR.includes(i)) && new Set(x).size === x.length },

@@ -19,7 +19,7 @@ class Extensions extends EventEmitter {
 
   // ---- starting
   async start() {
-    const { session } = this.profile; const file = path.join(__dirname, '..', '..', 'preload', 'extension.js'); session.registerPreloadScript({ type: 'frame', filePath: file }); session.registerPreloadScript({ type: 'service-worker', filePath: file });
+    const { session } = this.profile; 
     const answer = async (who, name, json) => { try { const run = Object.hasOwn(CALLS, name) && CALLS[name]; if (!who || !run) throw new Error('Not available'); const value = await run(this.api, who, ...JSON.parse(json)); return JSON.stringify({ value: value ?? null }); } catch (e) { return JSON.stringify({ error: e.message }); } };
     ipcMain.handle('extension', (e, name, json) => answer(this.caller(e), name, json));
     ipcMain.on('extension-listen', (e, name) => { const who = this.caller(e); if (!who || typeof name !== 'string') return; const all = this.frames.get(who.id) || new Map(); this.frames.set(who.id, all); const f = e.senderFrame; const key = `${f.processId}:${f.routingId}`; const had = all.get(key); if (had?.frame === f) had.names.add(name); else all.set(key, { frame: f, names: new Set([name]) }); });
@@ -40,6 +40,7 @@ class Extensions extends EventEmitter {
 
   /** @param why 'startup', 'install', 'update' or nothing @param from the version before an update */
   async load(e, why = '', from = '') {
+    if (!this.scripts) { this.scripts = true; const { session } = this.profile; const file = path.join(__dirname, '..', '..', 'preload', 'extension.js'); for (const type of ['frame', 'service-worker']) session.registerPreloadScript({ type, filePath: file }); } // costs every page a little, so only once there's an extension
     this.actions.delete(e.id); this.heard.delete(e.id); this.errors.delete(e.id); this.icons.delete(e.id);
     try {
       if (e.source !== 'folder') { const m = { ...e.manifest }; if (e.extra) { m.permissions = [...new Set([...(m.permissions || []), ...e.extra.permissions])]; m.host_permissions = [...new Set([...(m.host_permissions || []), ...e.extra.origins])]; } writeJson(path.join(e.dir, 'manifest.json'), m); }
@@ -59,7 +60,7 @@ class Extensions extends EventEmitter {
   // ---- messages to extensions
   /** Its background worker, started if it was asleep. Asking while it's already starting fails, so that's tried again. */
   async worker(id, tries = 6) { for (let n = 1; ; n++) try { return await this.profile.session.serviceWorkers.startWorkerForScope(`chrome-extension://${id}/`); } catch (e) { if (n >= tries || !this.engine.getExtension(id)) throw e; await wait(150 * n); } }
-  hearing(name) { return this.list.filter((e) => this.on(e.id) && (this.heard.get(e.id)?.has(name) || [...(this.frames.get(e.id)?.values() || [])].some((f) => f.names.has(name)))).map((e) => e.id); }
+  hearing(name) { if (!this.list.length) return []; return this.list.filter((e) => this.on(e.id) && (this.heard.get(e.id)?.has(name) || [...(this.frames.get(e.id)?.values() || [])].some((f) => f.names.has(name)))).map((e) => e.id); }
   emitTo(id, name, ...args) {
     if (!this.on(id)) return; const json = JSON.stringify(args); const all = this.frames.get(id);
     for (const [k, f] of all || []) { let live = false; try { live = !f.frame.isDestroyed() && f.frame.url.startsWith(`chrome-extension://${id}/`); } catch { /* gone */ } if (!live) all.delete(k); else if (f.names.has(name)) f.frame.send('extension-event', name, json); }
@@ -68,6 +69,7 @@ class Extensions extends EventEmitter {
   tell(name, ...args) { for (const id of this.hearing(name)) this.emitTo(id, name, ...args); }
   /** Compare tabs with the last time and report what changed. Called whenever a window redraws. */
   sync() {
+    if (!this.list.length) return;
     const { api } = this; const NAMES = ['tabs.onCreated', 'tabs.onUpdated', 'tabs.onActivated', 'tabs.onRemoved', 'tabs.onMoved']; if (!NAMES.some((n) => this.hearing(n).length)) { this.seen = null; return; }
     const now = new Map(api.tabs().map((t) => [t.id, { t, id: api.tabId(t), window: t.window.win.id, index: t.window.tabs.indexOf(t), active: t.window.active === t, status: t.loading ? 'loading' : 'complete', url: t.url, title: t.tabState().title, favIconUrl: t.favicon || '', pinned: t.pinned, audible: !!t.wc?.isCurrentlyAudible(), muted: !!t.wc?.isAudioMuted(), discarded: !t.view }])); const was = this.seen; this.seen = now; if (!was) return;
     for (const [k, o] of was) if (now.get(k)?.id !== o.id) this.tell('tabs.onRemoved', o.id, { windowId: o.window, isWindowClosing: !api.windows().some((w) => w.win.id === o.window) });

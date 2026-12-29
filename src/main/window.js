@@ -10,6 +10,7 @@ const { siteOf } = require('./privacy/site-rules');
 const { scheme, name } = require('../shared/brand');
 
 const PRELOAD = path.join(__dirname, '..', 'preload', 'bridge.js');
+const CALM = 40; // milliseconds between redraws of the toolbar
 const GAP = 8; // between two tabs side by side
 const SHADOW = 16; // transparent margin around overlay panels, for their shadow
 
@@ -29,20 +30,19 @@ class Window {
     });
     this.setMaterial(); this.win.setMenuBarVisibility(false);
     if (maximized) this.win.maximize();
-    this.overlay = new WebContentsView({ webPreferences: web });
-    this.overlay.setBackgroundColor('#00000000'); this.overlay.setVisible(false);
-    this.win.contentView.addChildView(this.overlay);
+    this.overlay = null; this.hint = null; // made once the shell is up
     this.omnibox = new Omnibox(this);
-    this.win.loadURL(`${scheme}://shell/`); this.overlay.webContents.loadURL(`${scheme}://overlay/`);
+    this.win.loadURL(`${scheme}://shell/`);
     this.ready = new Promise((r) => this.win.webContents.once('did-finish-load', r));
-    this.ready.then(() => { if (this.closed) return; this.applyCss(); this.win.show(); this.changed(); if (this.active && internalPage(this.active.url) === 'newtab') this.focusAddress(); });
+    this.ready.then(() => { if (this.closed) return; this.win.show(); this.changed(); this.helper('overlay'); this.applyCss(); if (this.active && internalPage(this.active.url) === 'newtab') this.focusAddress(); });
 
-    for (const wc of [this.win.webContents, this.overlay.webContents]) {
-      wc.on('before-input-event', (e, input) => browser.actions.handleReserved(e, input, this));
-      wc.on('will-navigate', (e) => e.preventDefault());
-      wc.setWindowOpenHandler(() => ({ action: 'deny' }));
-    }
-    this.overlay.webContents.on('blur', () => { if (this.overlayState && !this.overlayState.sticky) this.hideOverlay(); });
+    const shell = this.win.webContents; this.guardUi(shell);
+    // Panels and the link bubble are opened by the shell page itself, so all three share one process.
+    shell.setWindowOpenHandler(({ url }) => {
+      const kind = url === `${scheme}://shell/overlay` ? 'overlay' : url === `${scheme}://shell/hint` ? 'hint' : ''; if (!kind || this[kind] || this.closed) return { action: 'deny' };
+      return { action: 'allow', overrideBrowserWindowOptions: { webPreferences: web }, createWindow: (options) => {
+        const v = new WebContentsView({ webPreferences: { ...options.webPreferences, ...web }, ...(options.webContents ? { webContents: options.webContents } : {}) }); this[kind] = v; v.setBackgroundColor('#00000000'); v.setVisible(false); this.guardUi(v.webContents, url); v.webContents.setWindowOpenHandler(() => ({ action: 'deny' })); this.win.contentView.addChildView(v); if (kind === 'overlay') this.overlayMade(v.webContents); return v.webContents; } };
+    });
     for (const ev of ['resize', 'enter-full-screen', 'leave-full-screen', 'maximize', 'unmaximize']) this.win.on(ev, () => { this.layout(); this.changed(); });
     this.win.on('resize', () => { if (this.overlayState && !this.overlayState.sticky) this.hideOverlay(); });
     this.win.on('app-command', (_e, cmd) => { if (cmd === 'browser-backward') this.active?.back(); if (cmd === 'browser-forward') this.active?.forward(); });
@@ -53,6 +53,12 @@ class Window {
       for (const t of this.tabs.splice(0)) { const { wc } = t; t.window = null; t.view = null; if (wc && !wc.isDestroyed()) wc.close(); }
       browser.windowClosed(this);
     });
+  }
+  guardUi(wc, own = '') { wc.on('before-input-event', (e, input) => this.browser.actions.handleReserved(e, input, this)); wc.on('will-navigate', (e) => { if (!own || e.url !== own) e.preventDefault(); }); }
+  helper(kind) { if (!this[kind] && !this.closed) this.win.webContents.executeJavaScript(`void window.open('/${kind}')`, true).catch(() => {}); }
+  overlayMade(wc) {
+    wc.on('blur', () => { if (this.overlayState && !this.overlayState.sticky) this.hideOverlay(); });
+    wc.once('did-finish-load', () => { this.overlayUp = true; this.applyCss(); if (this.overlayState) this.sendOverlay('show', this.overlayState.message); }); // something may have been asked for already
   }
   /** Colours and height for the strip Windows draws its buttons on. */
   frame() {
@@ -66,8 +72,8 @@ class Window {
   }
   /** The person's own CSS goes into the window and panels, but never into Settings, so it can always be undone. */
   async applyCss() {
-    const css = this.browser.profile.settings.get('appearance.css'); if (this.closed || css === this.css) return; this.css = css;
-    for (const wc of [this.win.webContents, this.overlay.webContents]) { const old = this.cssKeys?.get(wc); if (old) wc.removeInsertedCSS(old).catch(() => {}); if (css) wc.insertCSS(css, { cssOrigin: 'author' }).then((k) => (this.cssKeys ||= new Map()).set(wc, k)).catch(() => {}); }
+    const css = this.browser.profile.settings.get('appearance.css'); if (this.closed || (css === this.css && this.cssUp === !!this.overlayUp)) return; this.css = css; this.cssUp = !!this.overlayUp;
+    for (const wc of [this.win.webContents, this.overlay?.webContents].filter(Boolean)) { const old = this.cssKeys?.get(wc); if (old) wc.removeInsertedCSS(old).catch(() => {}); if (css) wc.insertCSS(css, { cssOrigin: 'author' }).then((k) => (this.cssKeys ||= new Map()).set(wc, k)).catch(() => {}); }
   }
 
   // ---- where a link leads
@@ -76,7 +82,7 @@ class Window {
     const how = this.browser.profile.settings.get('layout.links'); const text = url && !url.startsWith('javascript:') ? url.slice(0, 500) : ''; if (how === 'bar') { this.send('link', text); return; } if (how === 'off' || this.closed) return;
     clearTimeout(this.linkTimer); if (!text) { this.linkTimer = setTimeout(() => this.hint?.setVisible(false), 120); return; }
     this.linkTimer = setTimeout(async () => {
-      if (!this.hint) { this.hint = new WebContentsView({ webPreferences: { preload: PRELOAD, sandbox: true, contextIsolation: true, nodeIntegration: false } }); this.hint.setBackgroundColor('#00000000'); this.hint.setVisible(false); await this.hint.webContents.loadURL(`${scheme}://hint/`).catch(() => {}); }
+      if (!this.hint) { this.helper('hint'); for (let n = 0; n < 60 && (!this.hint || this.hint.webContents.isLoading()); n++) await new Promise((r) => setTimeout(r, 15)); if (!this.hint) return; }
       if (this.closed) return; this.win.contentView.addChildView(this.hint); this.hint.webContents.send('event', 'link', text);
     }, 60);
   }
@@ -97,7 +103,7 @@ class Window {
   }
   attach(tab) {
     if (!tab.view) return;
-    this.win.contentView.addChildView(tab.view); this.win.contentView.addChildView(this.overlay); // overlay stays on top
+    this.win.contentView.addChildView(tab.view); if (this.overlay) this.win.contentView.addChildView(this.overlay); // overlay stays on top
     this.layout();
   }
   activate(tab, { focus = true } = {}) {
@@ -107,7 +113,7 @@ class Window {
     if (previous) previous.lastUsed = Date.now(); tab.lastUsed = Date.now(); this.active = tab; tab.wake(); const pair = this.beside(tab); if (pair && !pair.view) { pair.wake(); if (pair.view) this.win.contentView.addChildView(pair.view); } this.attach(tab);
     if (previous && previous !== tab && !this.shows(previous)) previous.view?.setVisible(false);
     if (focus) { if (internalPage(tab.url) === 'newtab') this.focusAddress(); else tab.wc.focus(); }
-    this.changed(); this.nextPrompt();
+    if (!tab.looked && !tab.loading) this.browser.tools.lookSoon(tab); this.changed(); this.nextPrompt();
   }
   tabGone(tab) {
     const i = this.tabs.indexOf(tab); if (i < 0) return; const pair = this.beside(tab); if (pair) { this.split = null; setImmediate(() => this.layout()); }
@@ -156,7 +162,7 @@ class Window {
 
   // ---- layout
   /** Two tabs side by side. It lasts until one of them closes or it's undone. */
-  splitWith(tab) { if (!tab || tab === this.active || !this.tabs.includes(tab) || !this.active) return; const ids = [this.active, tab].sort((a, b) => this.tabs.indexOf(a) - this.tabs.indexOf(b)); this.split = { left: ids[0], right: ids[1], ratio: 0.5 }; tab.wake(); if (tab.view) { this.win.contentView.addChildView(tab.view); this.win.contentView.addChildView(this.overlay); } this.hideOverlay(); this.layout(); this.changed(); }
+  splitWith(tab) { if (!tab || tab === this.active || !this.tabs.includes(tab) || !this.active) return; const ids = [this.active, tab].sort((a, b) => this.tabs.indexOf(a) - this.tabs.indexOf(b)); this.split = { left: ids[0], right: ids[1], ratio: 0.5 }; tab.wake(); if (tab.view) { this.win.contentView.addChildView(tab.view); if (this.overlay) this.win.contentView.addChildView(this.overlay); } this.hideOverlay(); this.layout(); this.changed(); }
   unsplit() { this.split = null; this.layout(); this.changed(); }
   beside(tab) { const s = this.split; return !s ? null : s.left === tab ? s.right : s.right === tab ? s.left : null; }
   shows(tab) { return this.active === tab || (!!this.active && this.beside(this.active) === tab); }
@@ -176,7 +182,9 @@ class Window {
   // ---- state for the shell
   changed() {
     this.browser.saveSession(); if (this.pending || this.closed) return; this.pending = true;
-    setImmediate(() => { this.pending = false; if (!this.closed) { this.send('state', this.state()); this.browser.extensions.sync(); } });
+    // The first change shows at once. While a page loads there are dozens a second, so later ones are gathered up.
+    const draw = () => { this.pending = false; this.drawn = Date.now(); if (this.closed) return; const s = this.state(); const key = JSON.stringify(s); if (key !== this.shown) { this.shown = key; this.send('state', s); } this.browser.extensions.sync(); };
+    const since = Date.now() - (this.drawn || 0); if (since >= CALM) setImmediate(draw); else setTimeout(draw, CALM - since);
   }
   state() {
     const t = this.active; const { settings, bookmarks, downloads } = this.profile;
@@ -196,14 +204,14 @@ class Window {
     return { on: guard.blocks(site), count: t.shield.count, popups: t.popups.length };
   }
   send(name_, data) { if (!this.closed && !this.win.webContents.isDestroyed()) this.win.webContents.send('event', name_, data); }
-  sendOverlay(name_, data) { if (!this.closed && !this.overlay.webContents.isDestroyed()) this.overlay.webContents.send('event', name_, data); }
+  sendOverlay(name_, data) { if (!this.closed && this.overlayUp && !this.overlay.webContents.isDestroyed()) this.overlay.webContents.send('event', name_, data); }
   openLink(url, newTab = false) { if (newTab || !this.active) this.addTab({ url, activate: false, wake: true, after: this.active, openerId: this.active?.id }); else { this.active.load(url); this.active.wc.focus(); } }
   focusAddress() { this.win.webContents.focus(); this.send('focus-address'); }
 
   // ---- overlay panels
   /** anchor: {x, y, width?, align?: 'left'|'right'} in window coordinates. */
   showOverlay(kind, data, anchor, { focus = true, sticky = false } = {}) {
-    this.overlayState = { kind, anchor, focus, sticky, token: Symbol(kind) }; this.sendOverlay('show', { kind, data, width: anchor.width || null });
+    this.overlayState = { kind, anchor, focus, sticky, token: Symbol(kind), message: { kind, data, width: anchor.width || null } }; this.sendOverlay('show', this.overlayState.message);
   }
   sizeOverlay({ width, height }) {
     const s = this.overlayState; if (!s || this.closed) return; if (s.anchor.fill) { this.overlay.setBounds(s.anchor.fill); this.overlay.setVisible(true); if (!s.focused) { s.focused = true; this.overlay.webContents.focus(); } return; }
@@ -217,7 +225,7 @@ class Window {
   hideOverlay(kind = null) {
     const s = this.overlayState; if (!s || (kind && s.kind !== kind)) return;
     this.overlayState = null; if (this.closed) return;
-    this.overlay.setVisible(false); this.sendOverlay('hide');
+    this.overlay?.setVisible(false); this.sendOverlay('hide');
     if (s.kind === 'find') this.stopFind(this.active);
     if (s.focused && this.active?.wc && internalPage(this.active.url) !== 'newtab') this.active.wc.focus();
   }

@@ -41,10 +41,13 @@ Known gaps:
 
 ## Stage 5: Polish (in progress)
 Done in 0.9.0: reader view, screenshots (visible part, whole page, chosen area), split view, video pop-out, performance page, tabs by keyboard, screen reader labels, high-contrast and reduced-motion support.
+Done in 0.10.0: quicker start, less memory and processor use, unused tabs sleep after 30 minutes by default and sooner when memory is short, optional sharing of processes between tabs of a site, optional head start on typed addresses.
 
 Left: code signing (needs a certificate in the owner's name), an outside security review, and testing by hand on Windows 10 and 11.
 
 Known gaps:
+- Most of the memory in use is the Chromium engine itself. Going below that would mean a different engine, and many sites and extensions wouldn't work.
+- A sleeping tab can't show notifications or finish work in the background. Sites that should are listed in Settings > Tabs, or the tab is locked.
 - Split view holds two tabs and isn't remembered after a restart.
 - Whole-page screenshots stop at 16,000 pixels, and pages that load as you scroll are captured only as far as they've loaded.
 - The accessibility check is automatic. Nobody has yet used the browser with a screen reader.

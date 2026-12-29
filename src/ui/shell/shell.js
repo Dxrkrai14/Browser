@@ -159,3 +159,6 @@ on('state', draw); on('focus-address', () => { input.focus(); input.select(); })
 const sendInset = () => { tight(); const r = $('#page').getBoundingClientRect(); if (!state?.fullscreen) run('inset', { top: r.top, left: r.left, right: innerWidth - r.right, bottom: innerHeight - r.bottom }); };
 new ResizeObserver(sendInset).observe($('#page')); addEventListener('resize', tight);
 draw(await run('ready'));
+
+// A blinking caret redraws the window twice a second for ever. After ten quiet seconds it holds still.
+let quiet; const stir = () => { input.classList.remove('still'); clearTimeout(quiet); quiet = setTimeout(() => input.classList.add('still'), 10000); }; for (const t of ['focus', 'input', 'keydown', 'pointerdown']) input.addEventListener(t, stir);

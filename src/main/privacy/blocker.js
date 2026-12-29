@@ -16,18 +16,20 @@ const TYPE = { mainFrame: 'main_frame', subFrame: 'sub_frame', xhr: 'xmlhttprequ
 /** One blocking engine shared by every window. What to do with an answer is decided in guard.js. */
 class Blocker extends EventEmitter {
   constructor(dir, settings) {
-    super(); this.dir = dir; this.settings = settings; this.engine = null; this.counts = {}; this.busy = false; this.again = false; this.token = crypto.randomBytes(12).toString('hex'); // unguessable, so websites can't detect the stand-ins
+    super(); this.dir = dir; this.settings = settings; this.now = null; this.busy = false; this.again = false; this.token = crypto.randomBytes(12).toString('hex'); // unguessable, so websites can't detect the stand-ins
     fs.mkdirSync(dir, { recursive: true }); this.meta = readJson(path.join(dir, 'lists.json'), {}); // { id: {at, title} }
-    if (!this.load(path.join(dir, 'engine.bin'))) { this.load(path.join(SHIPPED, 'prebuilt.bin')); if (this.customised()) this.rebuild(); }
     settings.on('change', (key) => { if (['blocking.lists', 'blocking.custom', 'blocking.rules', 'privacy.cleanLinks'].includes(key)) this.refresh(); });
     this.timer = setInterval(() => this.refresh(), DAY / 4); this.timer.unref?.(); setTimeout(() => this.refresh(), 15000).unref?.();
   }
+  /** The rules are read when first needed, which is before any request to a website, so the window needn't wait for them. */
+  ensure() { if (this.now) return this.now; this.now = { engine: null, tracker: new Set(), threat: new Set(), counts: {}, hash: '' }; if (!this.load(path.join(this.dir, 'engine.bin'))) { this.load(path.join(SHIPPED, 'prebuilt.bin')); if (this.customised()) setImmediate(() => this.rebuild()); } return this.now; }
+  get engine() { return this.ensure().engine; } get tracker() { return this.ensure().tracker; } get threat() { return this.ensure().threat; } get counts() { return this.ensure().counts; } get hash() { return this.ensure().hash; }
   customised() { const s = this.settings; return !!s.get('blocking.rules').trim() || s.get('blocking.custom').length > 0 || Object.keys(s.get('blocking.lists')).length > 0 || !s.get('privacy.cleanLinks'); }
   load(file) {
     try {
       const d = v8.deserialize(fs.readFileSync(file)); if (d.version !== ENGINE_VERSION) return false;
       const engine = FiltersEngine.deserialize(new Uint8Array(d.engine)); engine.updateEnv(ENV);
-      Object.assign(this, { engine, tracker: new Set(d.tracker), threat: new Set(d.threat), counts: d.counts, hash: d.hash }); return true;
+      this.now = { engine, tracker: new Set(d.tracker), threat: new Set(d.threat), counts: d.counts, hash: d.hash }; return true;
     } catch (e) { if (e.code !== 'ENOENT') console.error('Filter engine not loaded:', e.message); return false; }
   }
 

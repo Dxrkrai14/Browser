@@ -55,3 +55,4 @@ body.fullscreen { display: block; } body.fullscreen #strip, body.fullscreen #too
 #page { position: relative; } #ring { position: absolute; top: 0; bottom: 0; border-radius: var(--page-corner); box-shadow: 0 0 0 2px var(--focus); } #divider { position: absolute; top: 0; bottom: 0; width: 8px; cursor: col-resize; touch-action: none; background: var(--frame); } #divider::after { content: ""; position: absolute; left: 3px; top: calc(50% - 18px); width: 2px; height: 36px; border-radius: 1px; background: var(--muted); opacity: .6; } #divider:hover::after { opacity: 1; }
 .tab.split { box-shadow: inset 0 0 0 1px var(--line); }
 @media (forced-colors: active) { .tab[aria-selected=true] { outline: 2px solid Highlight; outline-offset: -2px; } #address { border: 1px solid; } .chip, .tab.grouped::after { forced-color-adjust: none; } }
+#input.still { caret-animation: manual; }
