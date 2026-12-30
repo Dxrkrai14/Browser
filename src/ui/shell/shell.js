@@ -140,7 +140,8 @@ function draw(s) {
   state = s; drawTabs(); drawBar(); show();
   arrange(s.toolbar); nav.back.disabled = !s.canBack; nav.forward.disabled = !s.canForward;
   who.hidden = !s.who; if (s.who) { who.textContent = [...s.who.name][0].toUpperCase(); who.title = `Profile: ${s.who.name}`; who.style.background = s.who.color; }
-  $('#links').hidden = !s.linkBar; document.body.classList.toggle('material', s.material);
+  document.body.classList.toggle('compact', s.compact); if (s.compact) { const t = s.tabs[0]?.title || ''; $('#drag').textContent = /^https?:/.test(s.url) ? `${s.display}  ${t}` : t; } // a website always shows its address
+  $('#links').hidden = !s.linkBar || s.compact; document.body.classList.toggle('material', s.material);
   nav.reload.replaceChildren(icon(s.loading ? 'x' : 'rotate-cw')); nav.reload.title = s.loading ? 'Stop' : 'Reload (Ctrl+R)';
   const [ic, text, label] = s.page === 'newtab' ? SITE.none : SITE[s.security]; const site = $('#site'); site.replaceChildren(icon(ic, 15), ...(text ? [text] : [])); site.title = label; site.setAttribute('aria-label', label); site.className = ['insecure', 'broken', 'harmful', 'nohttps'].includes(s.security) ? 'warn' : ''; site.disabled = s.page === 'newtab';
   star.classList.toggle('on', s.bookmarked); star.hidden = !s.canBookmark || !s.star; star.title = s.bookmarked ? 'Edit bookmark (Ctrl+D)' : 'Bookmark this page (Ctrl+D)';

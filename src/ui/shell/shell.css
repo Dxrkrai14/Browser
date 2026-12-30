@@ -56,3 +56,4 @@ body.fullscreen { display: block; } body.fullscreen #strip, body.fullscreen #too
 .tab.split { box-shadow: inset 0 0 0 1px var(--line); }
 @media (forced-colors: active) { .tab[aria-selected=true] { outline: 2px solid Highlight; outline-offset: -2px; } #address { border: 1px solid; } .chip, .tab.grouped::after { forced-color-adjust: none; } }
 #input.still { caret-animation: manual; }
+body.compact { --tool-h: 0px; } .compact #toolbar, .compact #bar, .compact #tabs, .compact #new { display: none; } .compact #drag { flex: 1; display: block; line-height: var(--strip-h); padding: 0 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); }

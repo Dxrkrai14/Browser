@@ -181,6 +181,7 @@ class Tab {
 
   /** Close the page but keep the tab. Its place on the page, form contents and Back list return when it's opened again. */
   canSleep() {
+    if (this.window?.compact) return false;
     const { wc } = this; if (!wc || this.sleeping || this.window?.shows(this) || this.loading || this.crashed || this.failed || this.locked || this.usesMedia || !/^https?:/.test(wc.getURL())) return false;
     const host = new URL(wc.getURL()).hostname; return !wc.isCurrentlyAudible() && !wc.isDevToolsOpened() && !this.profile.settings.get('tabs.neverSleep').some((s) => host === s || host.endsWith(`.${s}`));
   }

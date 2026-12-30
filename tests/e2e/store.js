@@ -21,7 +21,7 @@ app.whenReady().then(async () => {
     const links = await js(`[...document.querySelectorAll('a[href*="/detail/"]')].map((a) => [a.href, (a.parentElement?.innerText || '').slice(0, 70)])`); console.log(`     found: ${JSON.stringify(links.slice(0, 5))}`);
     const smax = links.find(([h, n]) => /smax/i.test(h + n))?.[0]; if (smax) { t.load(smax); await wait(1500); await until(() => !t.loading); await wait(5000); }
     console.log(`     ours: ${await js('(()=>{const b=document.querySelector("#add-to-this-browser");const r=b?.getBoundingClientRect();return b?JSON.stringify([b.textContent,r.x,r.y,r.width,r.height,getComputedStyle(b).backgroundColor]):"missing"})()')}`);
-    console.log(`     “Switch to Chrome” notice: ${await js('[...document.querySelectorAll("section")].some(s=>s.offsetHeight&&s.textContent.trim().startsWith("Switch to Chrome"))') ? 'still showing' : 'hidden'}`);
+    console.log(`     “Switch to Chrome” notice: ${await js('[...document.querySelectorAll("button")].some(b=>b.offsetWidth&&b.textContent.trim()==="Install Chrome")') ? 'still showing' : 'hidden'}`);
     const smaxId = /[a-p]{32}/.exec(smax || '')?.[0]; if (smaxId) LIST.unshift(['Volume Booster Smax', smaxId, 'https://www.youtube.com/watch?v=jNQXAC9IVRw', 'document.title']); t.close();
   } catch (e) { console.log(`     not checked: ${e.message}`); }
   for (const [name, id, url, look] of LIST) {

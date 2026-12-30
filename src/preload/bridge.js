@@ -87,7 +87,11 @@ if (location.hostname === 'chromewebstore.google.com' && window.top === window) 
     const words = state.busy ? 'Adding' : state.have ? 'Added. Manage extensions' : 'Add to this browser'; if (mine.textContent !== words) mine.textContent = words; mine.disabled = false; mine.style.opacity = state.busy ? '0.6' : '1';
     if (theirs !== found) { theirs = found; found.style.setProperty('display', 'none', 'important'); } if (mine.previousSibling !== found) found.after(mine);
     // Its “Switch to Chrome to install” notice isn't true here.
-    for (const s of document.querySelectorAll('section')) if (!s.querySelector('h1') && s.querySelectorAll('button').length === 1 && s.textContent.length < 250 && /Chrome/.test(s.textContent) && s.compareDocumentPosition(found) & Node.DOCUMENT_POSITION_FOLLOWING && !s.contains(found)) s.style.setProperty('display', 'none', 'important');
+    for (const b of document.querySelectorAll('button')) {
+      if (b === mine || b === found || !/Chrome/.test(b.textContent) || !(b.compareDocumentPosition(found) & Node.DOCUMENT_POSITION_FOLLOWING)) continue;
+      let s = b, up; while ((up = s.parentElement) && !up.contains(found) && !up.querySelector('h1') && up.querySelectorAll('button').length === 1 && up.textContent.length < 250) s = up;
+      if (s !== b) s.style.setProperty('display', 'none', 'important');
+    }
   };
   const ask = async () => { timer = 0; state = await ipcRenderer.invoke('store-state').catch(() => null); draw(); }; const soon = () => { if (!timer) timer = setTimeout(ask, 120); };
   ipcRenderer.on('store-changed', soon); addEventListener('DOMContentLoaded', () => { soon(); new MutationObserver(soon).observe(document.documentElement, { subtree: true, childList: true, attributes: true, attributeFilter: ['disabled'] }); }, { once: true }); addEventListener('visibilitychange', soon);

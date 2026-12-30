@@ -19,13 +19,13 @@ const SHADOW = 16; // transparent margin around overlay panels, for their shadow
  * sandboxed view placed over it; one transparent overlay view on top shows menus and prompts.
  */
 class Window {
-  constructor(browser, { bounds, maximized = false, profile = browser.profile } = {}) {
-    this.browser = browser; this.profile = profile;
+  constructor(browser, { bounds, maximized = false, compact = false, profile = browser.profile } = {}) {
+    this.browser = browser; this.profile = profile; this.compact = compact; // compact: an extension's own little window, with a title and one page
     this.tabs = []; this.groups = []; this.active = null; this.inset = { top: 84, right: 0, bottom: 0, left: 0 };
     this.pageFullscreen = false; this.overlayState = null; this.prompts = [];
     const web = { preload: PRELOAD, sandbox: true, contextIsolation: true, nodeIntegration: false, spellcheck: false };
     this.win = new BrowserWindow({
-      width: 1280, height: 820, ...bounds, minWidth: 480, minHeight: 320, show: false, title: name, backgroundColor: this.frame().color,
+      width: 1280, height: 820, ...bounds, minWidth: compact ? 160 : 480, minHeight: compact ? 100 : 320, show: false, title: name, backgroundColor: this.frame().color,
       titleBarStyle: 'hidden', titleBarOverlay: this.frame().bar, icon: path.join(__dirname, '..', 'ui', 'assets', 'icon.png'), webPreferences: web,
     });
     this.setMaterial(); this.win.setMenuBarVisibility(false);
@@ -46,7 +46,7 @@ class Window {
     for (const ev of ['resize', 'enter-full-screen', 'leave-full-screen', 'maximize', 'unmaximize']) this.win.on(ev, () => { this.layout(); this.changed(); });
     this.win.on('resize', () => { if (this.overlayState && !this.overlayState.sticky) this.hideOverlay(); });
     this.win.on('app-command', (_e, cmd) => { if (cmd === 'browser-backward') this.active?.back(); if (cmd === 'browser-forward') this.active?.forward(); });
-    this.win.on('focus', () => { browser.lastWindow = this; if (profile === browser.profile) browser.extensions.tell('windows.onFocusChanged', this.win.id); });
+    this.win.on('focus', () => { browser.lastWindow = this; if (!compact) browser.lastFull = this; if (profile === browser.profile) browser.extensions.tell('windows.onFocusChanged', this.win.id); });
     this.win.on('close', (e) => browser.windowClosing(this, e));
     this.win.on('closed', () => {
       this.closed = true; for (const p of this.prompts.splice(0)) p.answer(p.fallback);
@@ -92,6 +92,7 @@ class Window {
 
   // ---- tabs
   addTab({ activate = true, after = null, at = null, adopt = null, ...options } = {}) {
+    if (this.compact && this.tabs.length) { const to = this.browser.normalWindow(this.profile) || this.browser.openWindow({ urls: [], profile: this.profile }); if (activate) to.win.show(); return to.addTab({ activate, adopt, ...options }); }
     const tab = new Tab(this, options);
     let i = at ?? this.tabs.length;
     if (after) { i = this.tabs.indexOf(after) + 1; while (this.tabs[i]?.openerId === after.id) i++; }
@@ -193,13 +194,13 @@ class Window {
     const t = this.active; const { settings, bookmarks, downloads } = this.profile;
     const article = t ? this.browser.tools.original(t.url) : ''; const url = article || (t ? t.url : ''); const page = article ? 'reader' : internalPage(url); const bar = settings.get('bookmarks.bar'); const nav = t?.wc?.navigationHistory;
     if (t) this.win.setTitle(t.tabState().title);
-    const side = settings.get('appearance.tabs') === 'side'; const showBar = bar === 'always' || (bar === 'newtab' && page === 'newtab' && bookmarks.children(1).length > 0);
+    const side = !this.compact && settings.get('appearance.tabs') === 'side'; const showBar = !this.compact && (bar === 'always' || (bar === 'newtab' && page === 'newtab' && bookmarks.children(1).length > 0));
     return {
       tabs: this.tabs.map((x) => x.tabState()), groups: this.groups, activeId: t?.id, url: page === 'newtab' ? '' : url, display: display(url), security: t?.security() || 'none', page,
       reader: article ? 'on' : t?.readable ? 'off' : '', split: t && this.beside(t) ? { left: this.split.left.id, right: this.split.right.id, ratio: this.split.ratio } : null, canBack: !!nav?.canGoBack(), canForward: !!nav?.canGoForward(), loading: !!t?.loading, crashed: !!t?.crashed, bookmarked: !!bookmarks.find(url), canBookmark: /^(https?|file):/.test(url),
       update: this.browser.updater.state.status === 'ready', private: this.profile.private, shield: this.shieldState(t), login: this.browser.autofill.state(t), extensions: this.browser.extensions.buttons(this), offer: this.browser.extensions.offer(this), side, zoom: t?.wc ? Math.round(t.wc.getZoomFactor() * 100) : 100, toolbar: settings.get('layout.toolbar'), star: settings.get('layout.star'), showShield: settings.get('layout.shield'), linkBar: settings.get('layout.links') === 'bar', material: settings.get('appearance.material') !== 'none' && process.platform === 'win32', who: this.browser.profiles.badge(),
       bar: showBar ? bookmarks.children(1).map((b) => ({ id: b.id, title: b.title, folder: b.url === null, favicon: b.url ? this.profile.favicons.get(b.url) : '' })) : null,
-      downloads: downloads.summary(), hasDownloads: downloads.live.size > 0 || downloads.unseen, maximized: this.win.isMaximized(), fullscreen: this.win.isFullScreen(),
+      downloads: downloads.summary(), hasDownloads: downloads.live.size > 0 || downloads.unseen, compact: this.compact, maximized: this.win.isMaximized(), fullscreen: this.win.isFullScreen(),
     };
   }
   shieldState(t) {

@@ -1,4 +1,5 @@
 'use strict';
+const { beside } = require('./screens');
 const { app, dialog, nativeTheme, screen, systemPreferences, nativeImage, powerMonitor } = require('electron');
 const path = require('node:path'); const os = require('node:os');
 const fs = require('node:fs');
@@ -102,7 +103,7 @@ class Browser {
   }
   openWindow({ urls = [`${scheme}://newtab/`], ...options } = {}) {
     const near = this.focusedWindow();
-    if (!options.bounds && near && !near.win.isMaximized()) { const b = near.win.getNormalBounds(); options.bounds = { x: b.x + 28, y: b.y + 28, width: b.width, height: b.height }; }
+    if (!options.bounds && near && !near.compact) { const now = near.win.getBounds(); const full = near.win.isMaximized() || near.win.isFullScreen(); options.bounds = beside(now, near.win.getNormalBounds(), screen.getDisplayMatching(now).workArea, full); options.maximized ??= near.win.isMaximized(); }
     const w = new Window(this, options); w.ready.then(() => setTimeout(() => { if (!w.closed) this.profile.blocker.ensure(); }, 250)); /* ready for the first page */ setTimeout(() => require('node:module').flushCompileCache?.(), 5000).unref?.(); this.windows.push(w); this.lastWindow = w;
     urls.forEach((url, i) => w.addTab({ url, activate: i === 0 })); return w;
   }
@@ -111,7 +112,7 @@ class Browser {
     return this.openWindow({ ...(urls ? { urls } : {}), profile: this.privateProfile });
   }
   /** The window to use for things that belong to the normal profile. */
-  normalWindow() { const f = this.focusedWindow(); return f && !f.profile.private ? f : this.windows.findLast((w) => !w.profile.private) || null; }
+  normalWindow(profile = this.profile) { const ok = (w) => w && !w.closed && !w.compact && w.profile === profile; const f = this.focusedWindow(); return ok(f) ? f : ok(this.lastFull) ? this.lastFull : this.windows.findLast(ok) || null; }
   restorePrevious() {
     this.restored = true;
     for (const saved of this.profile.sessions.previous) {
@@ -122,12 +123,13 @@ class Browser {
       w.groups = known; w.arrange(); w.activate(w.tabs[saved.active] || w.tabs[0]); for (const g of w.groups) if (shut.includes(g.id) && w.active.group !== g.id) g.collapsed = true; w.changed();
     }
   }
-  moveToNewWindow(tab) { const { profile } = tab; const from = tab.window; const w = this.openWindow({ urls: [], profile }); from.releaseTab(tab); w.receiveTab(tab); }
+  moveToNewWindow(tab) { const { profile } = tab; const from = tab.window; const w = this.openWindow({ urls: [], profile, maximized: false }); from.releaseTab(tab); w.receiveTab(tab); }
   windowClosing(window, event) {
-    const same = this.windows.filter((w) => w.profile === window.profile).length; if (this.quitting || same > 1) return;
+    if (window.compact) return; const small = this.windows.filter((w) => w.compact && w.profile === window.profile); const same = this.windows.filter((w) => !w.compact && w.profile === window.profile).length; if (this.quitting || same > 1) return;
     const n = window.profile.downloads.live.size;
     if (n && dialog.showMessageBoxSync(window.win, { type: 'question', message: n === 1 ? 'A download is still running.' : `${n} downloads are still running.`, detail: 'Closing this window cancels them.', buttons: ['Close anyway', 'Keep browsing'], defaultId: 1, cancelId: 1 }) !== 0) { event.preventDefault(); return; }
-    if (this.windows.length === 1) this.freezeSession(); else if (!window.profile.private) this.profile.sessions.saveNow(this.snapshot());
+    if (this.windows.length - small.length === 1) this.freezeSession(); else if (!window.profile.private) this.profile.sessions.saveNow(this.snapshot());
+    for (const w of small) w.win.close(); // extensions' little windows go with the last real one
   }
   windowClosed(window) { this.windows = this.windows.filter((w) => w !== window);
     if (window.profile.private && !this.windows.some((w) => w.profile === window.profile)) { this.privateProfile = null; window.profile.close().catch((e) => console.error(e)); }
@@ -135,10 +137,10 @@ class Browser {
   showTab(id) { for (const w of this.windows) { const t = w.tabs.find((x) => x.id === id); if (t) { w.win.show(); w.win.focus(); w.activate(t); return; } } }
 
   // ---- session
-  snapshot() { return this.windows.filter((w) => !w.closed && w.tabs.length && !w.profile.private).map((w) => w.snapshot()); }
+  snapshot() { return this.windows.filter((w) => !w.closed && !w.compact && w.tabs.length && !w.profile.private).map((w) => w.snapshot()); }
   saveSession() { if (!this.quitting && this.windows.some((w) => !w.profile.private)) this.profile.sessions.saveSoon(() => (this.quitting ? this.frozen : this.snapshot())); }
   freezeSession() { if (this.quitting) return; this.frozen = this.snapshot(); this.quitting = true; this.updater.allowOnQuit(!this.profiles.othersRunning()); if (this.frozen.length) this.profile.sessions.saveNow(this.frozen); }
-  quit() { if (this.windows.length <= 1) this.windows[0]?.win.close(); else { this.freezeSession(); app.quit(); } }
+  quit() { const full = this.windows.filter((w) => !w.compact); if (full.length <= 1) (full[0] || this.windows[0])?.win.close(); else { this.freezeSession(); app.quit(); } }
   /** Close everything, saving tabs first, and come back as the new version. Tabs are restored even if that isn't the usual setting. */
   installUpdate() {
     if (this.profiles.othersRunning()) { dialog.showMessageBoxSync(this.focusedWindow()?.win, { type: 'info', message: 'Another profile is open.', detail: 'Close its windows first, then choose Restart to update again.', buttons: ['OK'] }); return; }
